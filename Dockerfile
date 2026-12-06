@@ -23,8 +23,12 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PATH="/opt/venv/bin:$PATH"
 
-# Unprivilegiertes Konto mit fester UID fuer nachvollziehbare Dateirechte.
-RUN groupadd --gid 10001 wantool \
+# Debian-Sicherheitsupdates einspielen, die das Basis-Image noch nicht enthaelt,
+# und ein unprivilegiertes Konto mit fester UID fuer nachvollziehbare Dateirechte anlegen.
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --gid 10001 wantool \
     && useradd --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin wantool
 
 COPY --from=build /opt/venv /opt/venv
