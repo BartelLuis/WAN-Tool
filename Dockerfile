@@ -23,7 +23,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PATH="/opt/venv/bin:$PATH"
 
-# Sicherheitsaktualisierungen installieren, auch wenn das Basis-Image noch nicht aktualisiert ist.
+# Debian-Sicherheitsupdates einspielen, die das Basis-Image noch nicht enthaelt,
+# und ein unprivilegiertes Konto mit fester UID fuer nachvollziehbare Dateirechte anlegen.
 # hadolint ignore=DL3005
 RUN apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y \
