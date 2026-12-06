@@ -111,6 +111,11 @@ jobs:
           echo "Container laeuft als UID $nutzer"
           test "$nutzer" != "0"
 
+      - name: Ohne pip pruefen
+        run: |
+          docker run --rm --entrypoint python wan-tool:${{ github.sha }} -c \
+            "import importlib.util, sys; sys.exit(importlib.util.find_spec('pip') is not None)"
+
       - name: Trivy (Image-Schwachstellen)
         uses: aquasecurity/trivy-action@v0.36.0
         with:
