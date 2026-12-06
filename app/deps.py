@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Annotated, TypeVar
+from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request
 from sqlalchemy import Select, select
@@ -10,8 +10,6 @@ from sqlalchemy.orm import Session
 
 from app.database import Base, get_db
 from app.models import Benutzer, Mandant
-
-T = TypeVar("T", bound=Base)
 
 
 def aktueller_benutzer(request: Request, db: Session = Depends(get_db)) -> Benutzer:
@@ -61,7 +59,7 @@ def sichtbare_mandanten(db: Session, benutzer: Benutzer) -> set[int] | None:
     return mandant.nachfahren_ids() if mandant else {benutzer.mandant_id}
 
 
-def beschraenke(stmt: Select, modell: type[T], db: Session, benutzer: Benutzer) -> Select:
+def beschraenke[T: Base](stmt: Select, modell: type[T], db: Session, benutzer: Benutzer) -> Select:
     """Schraenkt eine Abfrage auf die fuer den Benutzer sichtbaren Mandanten ein."""
     ids = sichtbare_mandanten(db, benutzer)
     if ids is None:
@@ -81,7 +79,7 @@ def darf_bearbeiten(db: Session, benutzer: Benutzer, mandant_id: int) -> bool:
     return mandant_id == benutzer.mandant_id
 
 
-def hole_im_mandanten(db: Session, modell: type[T], obj_id: int, benutzer: Benutzer) -> T:
+def hole_im_mandanten[T: Base](db: Session, modell: type[T], obj_id: int, benutzer: Benutzer) -> T:
     obj = db.get(modell, obj_id)
     if obj is None or not darf_sehen(db, benutzer, obj.mandant_id):
         # Kein Unterschied zwischen "fehlt" und "fremder Mandant": keine Existenzpreisgabe.
@@ -89,7 +87,7 @@ def hole_im_mandanten(db: Session, modell: type[T], obj_id: int, benutzer: Benut
     return obj
 
 
-def hole_bearbeitbar(db: Session, modell: type[T], obj_id: int, benutzer: Benutzer) -> T:
+def hole_bearbeitbar[T: Base](db: Session, modell: type[T], obj_id: int, benutzer: Benutzer) -> T:
     obj = hole_im_mandanten(db, modell, obj_id, benutzer)
     if not darf_bearbeiten(db, benutzer, obj.mandant_id):
         raise HTTPException(status_code=403, detail="Datensatz gehoert einem anderen Mandanten.")
