@@ -23,8 +23,12 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PATH="/opt/venv/bin:$PATH"
 
-# Unprivilegiertes Konto mit fester UID fuer nachvollziehbare Dateirechte.
-RUN groupadd --gid 10001 wantool \
+# Sicherheitsaktualisierungen installieren, auch wenn das Basis-Image noch nicht aktualisiert ist.
+# hadolint ignore=DL3005
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --gid 10001 wantool \
     && useradd --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin wantool
 
 COPY --from=build /opt/venv /opt/venv
