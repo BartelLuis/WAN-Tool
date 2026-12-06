@@ -64,7 +64,7 @@ def anmelden(
         db.commit()
         return abweisen("Das Konto ist voruebergehend gesperrt. Bitte spaeter erneut versuchen.")
 
-    if not benutzer.aktiv or not benutzer.mandant.aktiv:
+    if not benutzer.aktiv or benutzer.mandant_gesperrt:
         protokolliere(db, request, benutzer, "anmeldung_inaktiv", "Benutzer", benutzer.id)
         db.commit()
         return abweisen(FEHLER_ANMELDUNG)

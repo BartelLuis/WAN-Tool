@@ -1,0 +1,59 @@
+{% extends "basis.html" %}
+{% set m = mandant %}
+{% block ueberschrift %}{{ "Mandant bearbeiten" if m else "Neuer Mandant" }}{% endblock %}
+
+{% block inhalt %}
+<form method="post" action="/verwaltung/mandanten/speichern" class="card shadow-sm">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="mandant_id" value="{{ m.id if m else '' }}">
+  <div class="card-body row g-3">
+    <div class="col-md-5">
+      <label class="form-label" for="m-name">Name *</label>
+      <input class="form-control" id="m-name" name="name" required maxlength="160"
+             placeholder="z.B. Musterhausen" value="{{ m.name if m else '' }}">
+    </div>
+    <div class="col-md-3">
+      <label class="form-label" for="m-art">Art</label>
+      <select class="form-select" id="m-art" name="art">
+        {% for a in MandantArt %}
+        <option value="{{ a.value }}" {{ 'selected' if m and m.art == a }}>{{ a.value }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-4">
+      <label class="form-label" for="m-kz">Kennzeichen *</label>
+      <input class="form-control" id="m-kz" name="kennzeichen" required maxlength="20"
+             placeholder="z.B. GEM-MH" value="{{ m.kennzeichen if m else '' }}">
+    </div>
+    <div class="col-md-5">
+      <label class="form-label" for="m-ueber">Uebergeordneter Mandant</label>
+      <select class="form-select" id="m-ueber" name="uebergeordnet_id">
+        <option value="">- keiner -</option>
+        {% for u in uebergeordnete %}
+        <option value="{{ u.id }}" {{ 'selected' if m and m.uebergeordnet_id == u.id }}>{{ u.anzeigename }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-2 d-flex align-items-end">
+      <div class="form-check">
+        <input class="form-check-input" type="checkbox" id="m-aktiv" name="aktiv" value="1"
+               {{ 'checked' if not m or m.aktiv }}>
+        <label class="form-check-label" for="m-aktiv">aktiv</label>
+      </div>
+    </div>
+    <div class="col-12">
+      <label class="form-label" for="m-notiz">Notizen</label>
+      <textarea class="form-control" id="m-notiz" name="notizen" rows="3">{{ m.notizen or '' if m else '' }}</textarea>
+    </div>
+  </div>
+  <div class="card-footer d-flex flex-wrap align-items-center gap-2">
+    <button class="btn btn-primary">Speichern</button>
+    <a class="btn btn-outline-secondary" href="/verwaltung/mandanten">Abbrechen</a>
+    <span class="text-muted small ms-2">
+      Ein Kreis als uebergeordneter Mandant ermoeglicht Benutzern mit der Option
+      &bdquo;untergeordnete Mandanten sehen&ldquo; den lesenden Blick auf Gemeinden und Aemter.
+      Ein gesperrter Mandant sperrt alle seine Konten; Administratoren sind davon nicht betroffen.
+    </span>
+  </div>
+</form>
+{% endblock %}

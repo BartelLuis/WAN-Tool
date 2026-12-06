@@ -8,7 +8,7 @@ from pathlib import Path
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy import func, select
+from sqlalchemy import func, inspect, select, text, update
 from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 from starlette.middleware.sessions import SessionMiddleware
@@ -42,15 +42,47 @@ def init_db(versuche: int = 30, pause: float = 2.0) -> None:
     for versuch in range(1, versuche + 1):
         try:
             Base.metadata.create_all(engine)
-            return
+            break
         except OperationalError as exc:
             logger.warning("Datenbank nicht erreichbar (%s/%s): %s", versuch, versuche, exc)
             time.sleep(pause)
-    raise RuntimeError("Datenbankverbindung konnte nicht aufgebaut werden.")
+    else:
+        raise RuntimeError("Datenbankverbindung konnte nicht aufgebaut werden.")
+    administratoren_entkoppeln()
+
+
+def administratoren_entkoppeln() -> None:
+    """Loest Administratoren aus Bestandsdatenbanken von ihrem bisherigen Mandanten.
+
+    ``create_all`` aendert bestehende Spalten nicht. Fruehere Versionen haben
+    ``benutzer.mandant_id`` als Pflichtfeld angelegt; das wird hier einmalig nachgezogen.
+    """
+    spalte = next(s for s in inspect(engine).get_columns("benutzer") if s["name"] == "mandant_id")
+    if not spalte["nullable"]:
+        if engine.dialect.name != "mysql":
+            logger.warning(
+                "benutzer.mandant_id ist ein Pflichtfeld und kann unter %s nicht angepasst "
+                "werden; Administratoren bleiben ihrem Mandanten zugeordnet.",
+                engine.dialect.name,
+            )
+            return
+        with engine.begin() as verbindung:
+            verbindung.execute(text("ALTER TABLE benutzer MODIFY mandant_id INTEGER NULL"))
+        logger.info("Spalte benutzer.mandant_id ist jetzt optional.")
+
+    with SessionLocal() as db:
+        ergebnis = db.execute(
+            update(Benutzer)
+            .where(Benutzer.rolle == Rolle.ADMIN, Benutzer.mandant_id.is_not(None))
+            .values(mandant_id=None, sieht_untergeordnete=False)
+        )
+        db.commit()
+    if ergebnis.rowcount:
+        logger.info("%s Administratorkonto(en) mandantenuebergreifend gesetzt.", ergebnis.rowcount)
 
 
 def ersteinrichtung() -> None:
-    """Legt beim allerersten Start einen Mandanten und ein Administratorkonto an."""
+    """Legt beim allerersten Start einen Mandanten und ein globales Administratorkonto an."""
     db = SessionLocal()
     try:
         if db.scalar(select(func.count(Benutzer.id))):
@@ -79,8 +111,7 @@ def ersteinrichtung() -> None:
                 name="Administrator",
                 passwort_hash=hash_passwort(passwort),
                 rolle=Rolle.ADMIN,
-                mandant_id=mandant.id,
-                sieht_untergeordnete=True,
+                mandant_id=None,
                 passwort_aendern=True,
             )
         )

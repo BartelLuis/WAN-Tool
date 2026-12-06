@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+from sqlalchemy import inspect, text
+
+from app.database import engine
+from app.main import administratoren_entkoppeln
 from app.models import (
     AnfrageStatus,
     AngebotStatus,
@@ -383,6 +387,186 @@ def test_nur_administrator_legt_mandanten_an(client, db):
     )
     assert antwort.status_code == 403
     assert db.query(Mandant).filter_by(name="Neues Amt").count() == 0
+    assert client.get(f"/verwaltung/mandanten/{gemeinde.id}/bearbeiten").status_code == 403
+
+
+# --------------------------------------------------------------- Verwaltung
+
+
+def test_administrator_bearbeitet_mandanten(client, db):
+    kreis, gemeinde, stadt = _grunddaten(db)
+    benutzer_anlegen(db, "zentral-admin", None, rolle=Rolle.ADMIN)
+    anmelden(client, "zentral-admin")
+
+    assert (
+        f"/verwaltung/mandanten/{stadt.id}/bearbeiten" in client.get("/verwaltung/mandanten").text
+    )
+    formular = client.get(f"/verwaltung/mandanten/{kreis.id}/bearbeiten").text
+    assert 'value="Musterkreis"' in formular
+    # Der Mandant selbst und seine Nachfahren werden nicht als uebergeordnet angeboten.
+    assert f'<option value="{stadt.id}"' in formular
+    assert f'<option value="{gemeinde.id}"' not in formular
+
+    pfad = f"/verwaltung/mandanten/{stadt.id}/bearbeiten"
+    antwort = absenden(
+        client,
+        "/verwaltung/mandanten/speichern",
+        {
+            "mandant_id": str(stadt.id),
+            "name": "Neustadt",
+            "kennzeichen": "st-ns",
+            "art": MandantArt.STADT.value,
+            "uebergeordnet_id": str(kreis.id),
+            "notizen": "umbenannt",
+        },
+        referenz=pfad,
+    )
+    assert antwort.status_code == 303
+    db.expire_all()
+    stadt = db.get(Mandant, stadt.id)
+    assert (stadt.name, stadt.kennzeichen, stadt.uebergeordnet_id) == (
+        "Neustadt",
+        "ST-NS",
+        kreis.id,
+    )
+    assert stadt.aktiv is False
+    assert stadt.notizen == "umbenannt"
+
+    zyklus = absenden(
+        client,
+        "/verwaltung/mandanten/speichern",
+        {
+            "mandant_id": str(kreis.id),
+            "name": kreis.name,
+            "kennzeichen": kreis.kennzeichen,
+            "uebergeordnet_id": str(gemeinde.id),
+        },
+        referenz=f"/verwaltung/mandanten/{kreis.id}/bearbeiten",
+    )
+    assert zyklus.status_code == 400
+
+
+def test_globaler_administrator_ohne_mandant(client, db):
+    _, gemeinde, stadt = _grunddaten(db)
+    benutzer_anlegen(db, "zentral-admin", None, rolle=Rolle.ADMIN)
+    _leitung(db, gemeinde, "Rathaus Musterhausen")
+    _leitung(db, stadt, "Rathaus Musterstadt")
+
+    assert anmelden(client, "zentral-admin").status_code == 303
+    seite = client.get("/leitungen").text
+    assert "Alle Mandanten (global)" in seite
+    assert "Rathaus Musterhausen" in seite
+    assert "Rathaus Musterstadt" in seite
+    anmeldung = db.query(AuditEintrag).filter_by(aktion="anmeldung").one()
+    assert anmeldung.mandant_id is None
+
+
+def test_mandantensperre_betrifft_administratoren_nicht(client, db):
+    _, gemeinde, _ = _grunddaten(db)
+    # Bestandskonto aus der Zeit, als Administratoren einem Mandanten angehoerten.
+    benutzer_anlegen(db, "alt-admin", gemeinde, rolle=Rolle.ADMIN)
+    benutzer_anlegen(db, "sachbearbeiter", gemeinde)
+    gemeinde.aktiv = False
+    db.commit()
+
+    assert anmelden(client, "sachbearbeiter").status_code == 401
+    assert anmelden(client, "alt-admin").status_code == 303
+    assert client.get("/leitungen").status_code == 200
+
+
+def test_administratorkonto_wird_global_gespeichert(client, db):
+    _, gemeinde, _ = _grunddaten(db)
+    benutzer_anlegen(db, "zentral-admin", None, rolle=Rolle.ADMIN)
+    anmelden(client, "zentral-admin")
+
+    antwort = absenden(
+        client,
+        "/verwaltung/benutzer/speichern",
+        {
+            "benutzername": "zweit-admin",
+            "name": "Zweit Admin",
+            "rolle": Rolle.ADMIN.value,
+            "mandant_id": str(gemeinde.id),
+            "sieht_untergeordnete": "1",
+            "aktiv": "1",
+        },
+        referenz="/verwaltung/benutzer/neu",
+    )
+    assert antwort.status_code == 303
+    konto = db.query(Benutzer).filter_by(benutzername="zweit-admin").one()
+    assert konto.mandant_id is None
+    assert konto.sieht_untergeordnete is False
+
+    ohne_mandant = absenden(
+        client,
+        "/verwaltung/benutzer/speichern",
+        {"benutzername": "leser", "name": "Leser", "rolle": Rolle.LESER.value, "aktiv": "1"},
+        referenz="/verwaltung/benutzer/neu",
+    )
+    assert ohne_mandant.status_code == 400
+    assert db.query(Benutzer).filter_by(benutzername="leser").count() == 0
+
+
+def test_mandant_admin_bearbeitet_nur_eigene_konten(client, db):
+    _, gemeinde, stadt = _grunddaten(db)
+    benutzer_anlegen(db, "orts-admin", gemeinde, rolle=Rolle.MANDANT_ADMIN)
+    eigenes = benutzer_anlegen(db, "sachbearbeiter", gemeinde)
+    fremdes = benutzer_anlegen(db, "stadt-ma", stadt)
+    admin = benutzer_anlegen(db, "zentral-admin", None, rolle=Rolle.ADMIN)
+    anmelden(client, "orts-admin")
+
+    liste = client.get("/verwaltung/benutzer").text
+    assert f"/verwaltung/benutzer/{eigenes.id}/bearbeiten" in liste
+    assert "zentral-admin" not in liste
+    formular = client.get(f"/verwaltung/benutzer/{eigenes.id}/bearbeiten").text
+    assert 'value="sachbearbeiter"' in formular
+    assert "Administrator, global" not in formular
+    assert client.get(f"/verwaltung/benutzer/{fremdes.id}/bearbeiten").status_code == 404
+    assert client.get(f"/verwaltung/benutzer/{admin.id}/bearbeiten").status_code == 404
+
+    antwort = absenden(
+        client,
+        "/verwaltung/benutzer/speichern",
+        {
+            "benutzer_id": str(eigenes.id),
+            "benutzername": "sachbearbeiter",
+            "name": "Umbenannt",
+            "rolle": Rolle.LESER.value,
+            "mandant_id": str(gemeinde.id),
+            "aktiv": "1",
+        },
+        referenz=f"/verwaltung/benutzer/{eigenes.id}/bearbeiten",
+    )
+    assert antwort.status_code == 303
+    db.expire_all()
+    assert (db.get(Benutzer, eigenes.id).name, db.get(Benutzer, eigenes.id).rolle) == (
+        "Umbenannt",
+        Rolle.LESER,
+    )
+    protokoll = db.query(AuditEintrag).filter_by(aktion="benutzer_gespeichert").one()
+    assert protokoll.mandant_id == gemeinde.id
+
+
+def test_bestehende_administratoren_werden_global(db):
+    _, gemeinde, _ = _grunddaten(db)
+    admin = benutzer_anlegen(
+        db, "alt-admin", gemeinde, rolle=Rolle.ADMIN, sieht_untergeordnete=True
+    )
+    leser = benutzer_anlegen(db, "leser", gemeinde, rolle=Rolle.LESER)
+    db.commit()
+    if engine.dialect.name == "mysql":
+        # Schema frueherer Versionen nachstellen, in denen der Mandant Pflicht war.
+        with engine.begin() as verbindung:
+            verbindung.execute(text("ALTER TABLE benutzer MODIFY mandant_id INTEGER NOT NULL"))
+
+    administratoren_entkoppeln()
+
+    db.expire_all()
+    assert db.get(Benutzer, admin.id).mandant_id is None
+    assert db.get(Benutzer, admin.id).sieht_untergeordnete is False
+    assert db.get(Benutzer, leser.id).mandant_id == gemeinde.id
+    spalte = next(s for s in inspect(engine).get_columns("benutzer") if s["name"] == "mandant_id")
+    assert spalte["nullable"]
 
 
 # ---------------------------------------------------------------- Audit-Log

@@ -35,7 +35,12 @@ Leitung kann keinen Standort eines anderen Mandanten referenzieren.
 | `Leser` | nur lesen |
 | `Bearbeiter` | Fachdaten im eigenen Mandanten pflegen |
 | `Mandant-Administrator` | zusaetzlich Konten des eigenen Mandanten, Protokolleinsicht |
-| `Administrator` | alle Mandanten, Mandantenverwaltung |
+| `Administrator` | global: alle Mandanten, Mandanten anlegen und bearbeiten, alle Konten |
+
+Administratorkonten gehoeren keinem Mandanten an. Ihre Anmeldungen erscheinen nur im
+globalen Protokoll, und das Sperren eines Mandanten sperrt dessen Konten, nicht aber die
+Administratoren. Bestandsdatenbanken werden beim Start automatisch umgestellt
+(`benutzer.mandant_id` wird optional, bestehende Administratoren verlieren ihren Mandanten).
 
 Zusaetzlich gibt es pro Konto die Option **untergeordnete Mandanten sehen**. Ein Kreis-Konto
 sieht damit die Leitungen seiner Gemeinden, darf sie aber nicht aendern &ndash; geschrieben
@@ -97,7 +102,7 @@ docker compose up -d --build
 
 Oberflaeche: `http://127.0.0.1:8000` (hinter dem Reverse Proxy die dienstliche URL).
 
-Beim ersten Start entstehen der in `.env` beschriebene Mandant und das
+Beim ersten Start entstehen der in `.env` beschriebene Mandant und das globale
 Administratorkonto. Das Passwort muss bei der ersten Anmeldung geaendert werden.
 `ADMIN_PASSWORT` danach aus der `.env` entfernen &ndash; es wird nur einmalig ausgewertet.
 
@@ -105,6 +110,7 @@ Administratorkonto. Das Passwort muss bei der ersten Anmeldung geaendert werden.
 
 1. Anmelden, Passwort aendern.
 2. **Mandanten** anlegen (Aemter, Gemeinden, Staedte; bei Bedarf einem Kreis unterstellen).
+   Bestehende Mandanten und Konten lassen sich jeweils ueber **Bearbeiten** aendern.
 3. **Benutzer** anlegen. Das Startpasswort wird genau einmal angezeigt.
 4. Je Mandant Standorte und Provider pflegen, danach Leitungen und Angebotsanfragen.
 
