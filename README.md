@@ -58,7 +58,7 @@ wird ausschliesslich im eigenen Mandanten (Ausnahme: `Administrator`).
 | Assets | Bootstrap liegt lokal im Repository, Pruefsumme in `app/static/vendor/SHA256SUMS`; kein CDN, kein Inline-JavaScript |
 | Host-Header | `TrustedHostMiddleware`, konfigurierbar ueber `ERLAUBTE_HOSTS` |
 | Protokollierung | Revisionsfestes Audit-Log: Anmeldungen, Fehlversuche, Aenderungen, Exporte |
-| Container | Nicht-Root (UID 10001), `read_only`, `cap_drop: ALL`, `no-new-privileges`, Healthcheck |
+| Container | Nicht-Root (UID 10001), `read_only`, `cap_drop: ALL`, `no-new-privileges`, kein pip im Laufzeit-Image, Healthcheck |
 | Geheimnisse | DB-Passwoerter als Docker-Secrets, `.env` nicht im Git |
 | API-Doku | Swagger im Produktionsbetrieb abgeschaltet (`DOCS_AKTIV=false`) |
 
@@ -178,7 +178,7 @@ tools/hole-assets.sh        # laedt Bootstrap und prueft die Pruefsumme
 | `lint` | `ruff check`, `ruff format --check` |
 | `test` | pytest gegen SQLite **und** MySQL 8.4 (Service-Container) |
 | `sicherheit` | `bandit`, `pip-audit` |
-| `container` | Hadolint, Pruefsummen der Assets, Image-Build, Nicht-Root-Nachweis, Trivy (HIGH/CRITICAL brechen ab) |
+| `container` | Hadolint, Pruefsummen der Assets, Image-Build, Nicht-Root-Nachweis, kein pip im Image, Trivy (HIGH/CRITICAL brechen ab) |
 | `integration` | `docker compose up` auf Linux, prueft Health, Login, Security-Header und Anmeldezwang |
 
 `.github/workflows/codeql.yml` ergaenzt die statische Analyse, `dependabot.yml` haelt
