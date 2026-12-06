@@ -13,7 +13,7 @@ from fastapi import Request
 from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.models import AuditEintrag, Benutzer
+from app.models import AuditEintrag, Benutzer, Mandant
 
 # Parameter oberhalb der Argon2-Referenzwerte, vgl. BSI TR-02102-1.
 _hasher = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=4, hash_len=32, salt_len=16)
@@ -83,9 +83,13 @@ def protokolliere(
     mandant_id: int | None = None,
     mandant_name: str | None = None,
 ) -> None:
-    if benutzer is not None:
-        mandant_id = mandant_id if mandant_id is not None else benutzer.mandant_id
-        mandant_name = mandant_name or (benutzer.mandant.name if benutzer.mandant else None)
+    # Ohne Angabe zaehlt der Mandant des Kontos; Aktionen globaler Administratoren
+    # erscheinen dann nur im globalen Protokoll.
+    if mandant_id is None and benutzer is not None and not benutzer.ist_admin:
+        mandant_id = benutzer.mandant_id
+    if mandant_id is not None and mandant_name is None:
+        mandant = db.get(Mandant, mandant_id)
+        mandant_name = mandant.name if mandant else None
     db.add(
         AuditEintrag(
             benutzername=benutzer.benutzername if benutzer else "anonym",

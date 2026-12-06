@@ -53,6 +53,8 @@ def sichtbare_mandanten(db: Session, benutzer: Benutzer) -> set[int] | None:
     """IDs der einsehbaren Mandanten. ``None`` bedeutet: alle (nur Administrator)."""
     if benutzer.ist_admin:
         return None
+    if benutzer.mandant_id is None:
+        return set()
     if not benutzer.sieht_untergeordnete:
         return {benutzer.mandant_id}
     mandant = db.get(Mandant, benutzer.mandant_id)

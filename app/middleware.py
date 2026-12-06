@@ -134,13 +134,13 @@ class AuthentifizierungsMiddleware(BaseHTTPMiddleware):
         db = SessionLocal()
         try:
             benutzer = db.get(Benutzer, sitzung["benutzer_id"])
-            if not benutzer or not benutzer.aktiv or not benutzer.mandant.aktiv:
+            if not benutzer or not benutzer.aktiv or benutzer.mandant_gesperrt:
                 return False
             sitzung["anzeige"] = {
                 "name": benutzer.name,
                 "benutzername": benutzer.benutzername,
                 "rolle": benutzer.rolle.value,
-                "mandant": benutzer.mandant.anzeigename,
+                "mandant": benutzer.zuordnung,
                 "ist_admin": benutzer.ist_admin,
                 "darf_schreiben": benutzer.darf_schreiben,
                 "darf_verwalten": benutzer.darf_verwalten,

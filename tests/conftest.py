@@ -87,7 +87,7 @@ def mandant_anlegen(
 def benutzer_anlegen(
     db,
     benutzername: str,
-    mandant: Mandant,
+    mandant: Mandant | None,
     rolle: Rolle = Rolle.BEARBEITER,
     sieht_untergeordnete: bool = False,
 ) -> Benutzer:
@@ -96,7 +96,7 @@ def benutzer_anlegen(
         name=benutzername.title(),
         passwort_hash=hash_passwort(PASSWORT),
         rolle=rolle,
-        mandant_id=mandant.id,
+        mandant_id=mandant.id if mandant else None,
         sieht_untergeordnete=sieht_untergeordnete,
         passwort_aendern=False,
     )

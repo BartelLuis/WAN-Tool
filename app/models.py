@@ -155,8 +155,9 @@ class Benutzer(TimestampMixin, Base):
     passwort_hash: Mapped[str] = mapped_column(String(255))
     rolle: Mapped[Rolle] = mapped_column(Enum(Rolle), default=Rolle.LESER)
 
-    mandant_id: Mapped[int] = mapped_column(ForeignKey("mandanten.id", ondelete="RESTRICT"))
-    mandant: Mapped[Mandant] = relationship()
+    # Administratoren sind global und haben keinen Mandanten; alle anderen Rollen genau einen.
+    mandant_id: Mapped[int | None] = mapped_column(ForeignKey("mandanten.id", ondelete="RESTRICT"))
+    mandant: Mapped[Mandant | None] = relationship()
     sieht_untergeordnete: Mapped[bool] = mapped_column(Boolean, default=False)
 
     aktiv: Mapped[bool] = mapped_column(Boolean, default=True)
@@ -177,6 +178,19 @@ class Benutzer(TimestampMixin, Base):
     @property
     def darf_verwalten(self) -> bool:
         return self.rolle in (Rolle.ADMIN, Rolle.MANDANT_ADMIN)
+
+    @property
+    def mandant_gesperrt(self) -> bool:
+        """Die Sperre eines Mandanten betrifft dessen Konten, nicht die globalen Administratoren."""
+        if self.ist_admin:
+            return False
+        return self.mandant is None or not self.mandant.aktiv
+
+    @property
+    def zuordnung(self) -> str:
+        if self.ist_admin:
+            return "Alle Mandanten (global)"
+        return self.mandant.anzeigename if self.mandant else "-"
 
     def __str__(self) -> str:
         return self.name
