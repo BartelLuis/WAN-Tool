@@ -25,6 +25,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 # Debian-Sicherheitsupdates einspielen, die das Basis-Image noch nicht enthaelt,
 # und ein unprivilegiertes Konto mit fester UID fuer nachvollziehbare Dateirechte anlegen.
+# hadolint ignore=DL3005
 RUN apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y \
     && rm -rf /var/lib/apt/lists/* \
