@@ -3,15 +3,19 @@
 from __future__ import annotations
 
 from app.models import (
+    AnfrageStatus,
+    AngebotStatus,
     AuditEintrag,
     Benutzer,
     Leitung,
     Leitungsart,
+    LeitungStatus,
     Mandant,
     MandantArt,
     Provider,
     Rolle,
     Standort,
+    Technologie,
 )
 from tests.conftest import (
     PASSWORT,
@@ -36,6 +40,22 @@ def _leitung(db, mandant: Mandant, bezeichnung: str) -> Leitung:
     db.commit()
     db.refresh(leitung)
     return leitung
+
+
+def test_enum_stringdarstellung_bleibt_erhalten():
+    for enum_klasse in (
+        MandantArt,
+        Rolle,
+        Leitungsart,
+        Technologie,
+        LeitungStatus,
+        AnfrageStatus,
+        AngebotStatus,
+    ):
+        for wert in enum_klasse:
+            assert str(wert) == f"{enum_klasse.__name__}.{wert.name}"
+            assert f"{wert}" == str(wert)
+            assert enum_klasse(wert.value) is wert
 
 
 # ------------------------------------------------------------------ Anmeldung

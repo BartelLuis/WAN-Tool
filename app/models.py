@@ -23,7 +23,9 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.database import Base
 
 
-class MandantArt(str, enum.Enum):
+class MandantArt(enum.StrEnum):
+    __str__ = enum.Enum.__str__
+
     AMT = "Amt"
     GEMEINDE = "Gemeinde"
     STADT = "Stadt"
@@ -32,19 +34,25 @@ class MandantArt(str, enum.Enum):
     SONSTIGE = "Sonstige"
 
 
-class Rolle(str, enum.Enum):
+class Rolle(enum.StrEnum):
+    __str__ = enum.Enum.__str__
+
     LESER = "Leser"
     BEARBEITER = "Bearbeiter"
     MANDANT_ADMIN = "Mandant-Administrator"
     ADMIN = "Administrator"
 
 
-class Leitungsart(str, enum.Enum):
+class Leitungsart(enum.StrEnum):
+    __str__ = enum.Enum.__str__
+
     WAN = "WAN"
     TK = "TK"
 
 
-class Technologie(str, enum.Enum):
+class Technologie(enum.StrEnum):
+    __str__ = enum.Enum.__str__
+
     MPLS = "MPLS"
     SD_WAN = "SD-WAN"
     ETHERNET = "Ethernet / Standleitung"
@@ -62,7 +70,9 @@ class Technologie(str, enum.Enum):
     SONSTIGE = "Sonstige"
 
 
-class LeitungStatus(str, enum.Enum):
+class LeitungStatus(enum.StrEnum):
+    __str__ = enum.Enum.__str__
+
     GEPLANT = "geplant"
     BESTELLT = "bestellt"
     IN_AUFBAU = "in Aufbau"
@@ -72,7 +82,9 @@ class LeitungStatus(str, enum.Enum):
     AUSSER_BETRIEB = "ausser Betrieb"
 
 
-class AnfrageStatus(str, enum.Enum):
+class AnfrageStatus(enum.StrEnum):
+    __str__ = enum.Enum.__str__
+
     ENTWURF = "Entwurf"
     VERSENDET = "versendet"
     ANGEBOTE_ERHALTEN = "Angebote erhalten"
@@ -81,7 +93,9 @@ class AnfrageStatus(str, enum.Enum):
     ABGEBROCHEN = "abgebrochen"
 
 
-class AngebotStatus(str, enum.Enum):
+class AngebotStatus(enum.StrEnum):
+    __str__ = enum.Enum.__str__
+
     ANGEFRAGT = "angefragt"
     ANGEBOTEN = "angeboten"
     ABGELEHNT = "abgelehnt"

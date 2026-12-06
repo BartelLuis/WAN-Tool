@@ -4,9 +4,6 @@ from __future__ import annotations
 
 from datetime import date
 from decimal import Decimal, InvalidOperation
-from typing import TypeVar
-
-E = TypeVar("E")
 
 
 def to_str(value: str | None) -> str | None:
@@ -46,7 +43,7 @@ def to_date(value: str | None) -> date | None:
         return None
 
 
-def to_enum(enum_cls: type[E], value: str | None, default: E | None = None) -> E | None:
+def to_enum[E](enum_cls: type[E], value: str | None, default: E | None = None) -> E | None:
     value = to_str(value)
     if value is None:
         return default
