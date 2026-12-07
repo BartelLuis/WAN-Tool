@@ -70,11 +70,11 @@ $stadt = $mandanten | Where-Object { $_.kennzeichen -eq 'ST-MS' }
 Write-Host "`n=== Fachdaten je Mandant ==="
 foreach ($m in @($gemeinde, $stadt)) {
     Senden '/standorte/speichern' @("mandant_id=$($m.id)", "name=Rathaus $($m.name)") | Out-Null
-    Senden '/leitungen/speichern' @("mandant_id=$($m.id)", "bezeichnung=WAN $($m.name)",
+    Senden '/leitungen/speichern' @("mandant_id=$($m.id)", "vertragsnummer=WAN $($m.name)",
         'art=WAN', 'technologie=Glasfaser', 'status=aktiv', 'kosten_monatlich=500') | Out-Null
 }
 $leitungen = (curl.exe -s -b $jar -c $jar "$b/api/leitungen") | ConvertFrom-Json
-"Administrator sieht : " + ($leitungen.bezeichnung -join ', ')
+"Administrator sieht : " + ($leitungen.vertragsnummer -join ', ')
 $fremdeId = ($leitungen | Where-Object { $_.mandant.kennzeichen -eq 'ST-MS' }).id
 
 Write-Host "`n=== Konten anlegen ==="
@@ -105,7 +105,7 @@ Anmelden 'mh-ma' $pw | Out-Null
 $neu2 = 'Gemeinde!Test2026'
 Senden '/passwort' @("altes_passwort=$pw", "neues_passwort=$neu2", "wiederholung=$neu2") | Out-Null
 $eigene = (curl.exe -s -b $jar -c $jar "$b/api/leitungen") | ConvertFrom-Json
-"Sichtbare Leitungen : " + ($eigene.bezeichnung -join ', ')
+"Sichtbare Leitungen : " + ($eigene.vertragsnummer -join ', ')
 "Fremde Leitung #$fremdeId  -> " + (Code "/api/leitungen/$fremdeId") + " (erwartet 404)"
 "Schreiben in Stadt  -> " + (Senden '/standorte/speichern' @("mandant_id=$($stadt.id)", 'name=Unzulaessig')) + " (erwartet 403)"
 "Verwaltung          -> " + (Code '/verwaltung/benutzer') + " (erwartet 403)"
@@ -119,7 +119,7 @@ Anmelden 'kreis-pruefer' $pw3 | Out-Null
 $neu3 = 'Kreis!Pruefung2026'
 Senden '/passwort' @("altes_passwort=$pw3", "neues_passwort=$neu3", "wiederholung=$neu3") | Out-Null
 $sicht = (curl.exe -s -b $jar -c $jar "$b/api/leitungen") | ConvertFrom-Json
-"Kreis sieht         : " + ($sicht.bezeichnung -join ', ')
+"Kreis sieht         : " + ($sicht.vertragsnummer -join ', ')
 "Leser schreibt      -> " + (Senden '/standorte/speichern' @("mandant_id=$($kreis.id)", 'name=Darf nicht')) + " (erwartet 403)"
 
 Write-Host "`n=== Kontosperre nach Fehlversuchen ==="

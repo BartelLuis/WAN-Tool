@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import pytest
 from sqlalchemy import inspect, text
 
 from app.database import engine
@@ -38,8 +39,12 @@ def _grunddaten(db):
     return kreis, gemeinde, stadt
 
 
-def _leitung(db, mandant: Mandant, bezeichnung: str) -> Leitung:
-    leitung = Leitung(mandant_id=mandant.id, bezeichnung=bezeichnung, art=Leitungsart.WAN)
+def _leitung(db, mandant: Mandant, standort: str) -> Leitung:
+    """Leitungen haben keine Bezeichnung; erkennbar sind sie am Standort."""
+    ort = Standort(mandant_id=mandant.id, name=standort)
+    db.add(ort)
+    db.flush()
+    leitung = Leitung(mandant_id=mandant.id, standort_a_id=ort.id, art=Leitungsart.WAN)
     db.add(leitung)
     db.commit()
     db.refresh(leitung)
@@ -302,12 +307,12 @@ def test_verknuepfung_ueber_mandantengrenze_wird_abgelehnt(client, db):
         "/leitungen/speichern",
         {
             "mandant_id": str(gemeinde.id),
-            "bezeichnung": "Unzulaessig",
+            "vertragsnummer": "Unzulaessig",
             "standort_a_id": str(fremder_standort.id),
         },
     )
     assert antwort.status_code == 400
-    assert db.query(Leitung).filter_by(bezeichnung="Unzulaessig").count() == 0
+    assert db.query(Leitung).filter_by(vertragsnummer="Unzulaessig").count() == 0
 
 
 # --------------------------------------------------------------------- Rollen
@@ -603,17 +608,15 @@ def test_fehlanmeldung_wird_protokolliert(client, db):
 # ----------------------------------------------------- Fachlicher Ablauf
 
 
-def test_beauftragung_legt_leitung_im_richtigen_mandanten_an(client, db):
+@pytest.mark.parametrize("art", [Leitungsart.WAN, Leitungsart.TK])
+def test_beauftragung_legt_leitung_im_richtigen_mandanten_an(client, db, art):
     _, gemeinde, _ = _grunddaten(db)
     benutzer_anlegen(db, "sachbearbeiter", gemeinde)
+    # Provider sind global und werden von Administratoren gepflegt.
+    provider = Provider(name="Beispielcarrier")
+    db.add(provider)
+    db.commit()
     anmelden(client, "sachbearbeiter")
-
-    absenden(
-        client,
-        "/provider/speichern",
-        {"mandant_id": str(gemeinde.id), "name": "Beispielcarrier"},
-    )
-    provider = db.query(Provider).one()
 
     absenden(
         client,
@@ -621,7 +624,7 @@ def test_beauftragung_legt_leitung_im_richtigen_mandanten_an(client, db):
         {
             "mandant_id": str(gemeinde.id),
             "titel": "WAN Rathaus",
-            "art": Leitungsart.WAN.value,
+            "art": art.value,
             "status": "Entwurf",
         },
     )
@@ -652,6 +655,8 @@ def test_beauftragung_legt_leitung_im_richtigen_mandanten_an(client, db):
     assert leitung.mandant_id == gemeinde.id
     assert leitung.provider_id == provider.id
     assert str(leitung.kosten_monatlich) == "750.00"
+    # Bei TK-Anfragen ist der TK-Anteil der neuen Leitung gleich sichtbar.
+    assert leitung.tk is (art == Leitungsart.TK)
 
 
 def test_csv_export_enthaelt_nur_eigene_leitungen(client, db):

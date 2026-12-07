@@ -11,7 +11,7 @@
       <label class="form-label" for="mandant">Mandant *</label>
       <select class="form-select" id="mandant" name="mandant_id" required>
         {% for m in mandanten %}
-        <option value="{{ m.id }}" {{ 'selected' if a and a.mandant_id == m.id }}>{{ m.anzeigename }}</option>
+        <option value="{{ m.id }}" {{ 'selected' if a and a.mandant_id == m.id }}>{{ m.auswahlname }}</option>
         {% endfor %}
       </select>
     </div>
@@ -41,7 +41,7 @@
       <select class="form-select" id="sa" name="standort_a_id">
         <option value="">-</option>
         {% for s in standorte %}
-        <option value="{{ s.id }}" {{ 'selected' if a and a.standort_a_id == s.id }}>{{ s.name }}</option>
+        <option value="{{ s.id }}" {{ 'selected' if a and a.standort_a_id == s.id }}>{{ s.auswahlname }}</option>
         {% endfor %}
       </select>
     </div>
@@ -50,7 +50,7 @@
       <select class="form-select" id="sb" name="standort_b_id">
         <option value="">-</option>
         {% for s in standorte %}
-        <option value="{{ s.id }}" {{ 'selected' if a and a.standort_b_id == s.id }}>{{ s.name }}</option>
+        <option value="{{ s.id }}" {{ 'selected' if a and a.standort_b_id == s.id }}>{{ s.auswahlname }}</option>
         {% endfor %}
       </select>
     </div>

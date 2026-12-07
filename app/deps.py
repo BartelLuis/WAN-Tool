@@ -98,7 +98,7 @@ def hole_bearbeitbar[T: Base](db: Session, modell: type[T], obj_id: int, benutze
 
 def auswahl_mandanten(db: Session, benutzer: Benutzer) -> list[Mandant]:
     """Mandanten, die im Formular als Zuordnung angeboten werden."""
-    stmt = select(Mandant).where(Mandant.aktiv.is_(True)).order_by(Mandant.name)
+    stmt = select(Mandant).where(Mandant.aktiv.is_(True)).order_by(Mandant.nummer)
     if not benutzer.ist_admin:
         stmt = stmt.where(Mandant.id == benutzer.mandant_id)
     return list(db.scalars(stmt))

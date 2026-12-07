@@ -10,8 +10,10 @@ Stack: FastAPI, SQLAlchemy, Jinja2, MySQL 8.4.
 
 ## Mandantentrennung
 
-Jeder Fachdatensatz (Standort, Provider, Leitung, Angebotsanfrage) gehoert genau einem
-Mandanten. Mandanten bilden die Organisationsstruktur ab:
+Jeder Fachdatensatz (Standort, Leitung, Angebotsanfrage) gehoert genau einem Mandanten.
+Provider sind dagegen global: sie gelten fuer alle Mandanten und werden nur von
+Administratoren angelegt, bearbeitet und geloescht. Mandanten bilden die
+Organisationsstruktur ab:
 
 | Art | Beispiel |
 | --- | --- |
@@ -45,6 +47,41 @@ Bestandsdatenbanken werden beim Start umgestellt: Mandanten erhalten die naechst
 Nummern, Hausnummern werden von der Strasse getrennt und alle Kuerzel neu gebildet. Standorte
 mit doppelter Anschrift behalten dabei kein Kuerzel und werden im Protokoll genannt.
 
+In Auswahlfeldern erscheinen Mandanten als `Nummer - Art Name` (z.B. `110 - Stadt Musterstadt`)
+und Standorte als `Kuerzel - Name` (z.B. `110MUSHAU012 - Rathaus`).
+
+### Leitungen
+
+Leitungen haben keine eigene Bezeichnung; sie werden als `Standortkuerzel - Provider` angezeigt
+(Standort A, z.B. `110MUSHAU012 - Telekom`). Neben Art, Technologie und Vertragsdaten werden
+erfasst:
+
+| Feld | Bedeutung |
+| --- | --- |
+| Provider-Kennung | Kennung der Leitung beim Provider, z.B. Auftrags- oder Leitungsnummer |
+| TK-bevorrechtigt | Leitung ist bevorrechtigt (TK-Vorrang) |
+| Feste IP | Tabelle mit beliebig vielen Zeilen, je `Einzel-IP` oder `IP-Netz` in CIDR-Schreibweise (`203.0.113.10/32`, `203.0.113.8/29`) und Bemerkung |
+| NAT | mit LAN-Netz in CIDR-Schreibweise (`192.168.10.0/24`) |
+| TK-Anteil | blendet Sprachkanaele und Rufnummern ein; unabhaengig von der Art (WAN/TK) |
+| Rufnummern | Tabelle, je Zeile `Einzelrufnummer` (Vorwahl, Rufnummer) oder `Rufnummernblock` (Vorwahl, Stammnummer, Durchwahl von/bis), jeweils mit Bemerkung |
+| Uebergabe | Geraet, Port und Medium (Kupfer, LWL Single-/Multimode, Koax, Funk, Sonstige) am Uebergabepunkt des Providers |
+
+Eine Einzel-IP ohne Praefix wird als `/32` (IPv6 `/128`) gespeichert; ein IP-Netz mit
+gesetzten Hostbits (z.B. `203.0.113.9/29`) wird mit Hinweis auf das gemeinte Netz abgelehnt.
+Rufnummern werden ohne Leerzeichen gespeichert und bestehen nur aus Ziffern (die Vorwahl darf
+mit `+` beginnen); bei einem Block muss *Durchwahl von* hoechstens *Durchwahl bis* sein.
+Leere Tabellenzeilen werden ignoriert. Wird *Feste IP*, *NAT* bzw. *TK-Anteil* abgewaehlt,
+entfallen die zugehoerigen Angaben. Die Suche in der Leitungsliste findet auch IP-Adressen und
+Rufnummern (mit oder ohne Leerzeichen, ueber Vorwahl und Rufnummer hinweg).
+
+Beim Start werden Bestandsdatenbanken angepasst: Bezeichnung, Circuit-ID, Anschlusskennung,
+Transfernetz und der bisherige Rufnummernblock (Freitext) entfallen samt Inhalt, bisherige
+LAN-Netze werden verworfen. Eine bisherige einzelne feste IP wird als erste Zeile der
+IP-Tabelle uebernommen. Der TK-Anteil wird bei TK-Leitungen und Leitungen mit Sprachkanaelen
+gesetzt. Gleichnamige Provider verschiedener Mandanten (ohne Beachtung der
+Gross-/Kleinschreibung) werden zum aeltesten Eintrag zusammengefuehrt; leere Stammdaten werden
+aus den Dubletten ergaenzt, Leitungen und Angebote umgehaengt.
+
 **Durchsetzung:** Die Einschraenkung erfolgt serverseitig in jeder Abfrage, nicht in der
 Oberflaeche. Zugriffe auf fremde Datensaetze liefern bewusst `404` statt `403`, damit die
 Existenz fremder Daten nicht erkennbar wird. Auch Verknuepfungen werden geprueft: eine
@@ -57,7 +94,7 @@ Leitung kann keinen Standort eines anderen Mandanten referenzieren.
 | `Leser` | nur lesen |
 | `Bearbeiter` | Fachdaten im eigenen Mandanten pflegen |
 | `Mandant-Administrator` | zusaetzlich Konten des eigenen Mandanten, Protokolleinsicht |
-| `Administrator` | global: alle Mandanten, Mandanten anlegen und bearbeiten, alle Konten |
+| `Administrator` | global: alle Mandanten, Mandanten anlegen und bearbeiten, alle Konten, Provider |
 
 Administratorkonten gehoeren keinem Mandanten an. Ihre Anmeldungen erscheinen nur im
 globalen Protokoll, und das Sperren eines Mandanten sperrt dessen Konten, nicht aber die
@@ -135,14 +172,15 @@ Administratorkonto. Das Passwort muss bei der ersten Anmeldung geaendert werden.
    und ihre Nummern festlegen, bevor Standorte erfasst werden.
    Bestehende Mandanten und Konten lassen sich jeweils ueber **Bearbeiten** aendern.
 3. **Benutzer** anlegen. Das Startpasswort wird genau einmal angezeigt.
-4. Je Mandant Standorte und Provider pflegen, danach Leitungen und Angebotsanfragen.
+4. **Provider** anlegen (nur Administratoren, gelten fuer alle Mandanten).
+5. Je Mandant Standorte pflegen, danach Leitungen und Angebotsanfragen.
 
 ---
 
 ## Angebotsanfrage
 
 1. Bedarf erfassen (Standorte, Technologie, Bandbreite, Laufzeit, Abgabefrist).
-2. Provider des Mandanten zuordnen.
+2. Provider aus der globalen Providerliste zuordnen.
 3. Generiertes Anschreiben kopieren und versenden, Anfrage als versendet markieren.
 4. Eingehende Angebote je Provider erfassen.
 5. Vergleich ueber die Gesamtkosten der Laufzeit; das guenstigste Angebot wird markiert.

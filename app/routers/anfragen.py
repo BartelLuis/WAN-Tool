@@ -35,7 +35,12 @@ router = APIRouter(prefix="/anfragen", tags=["Angebotsanfragen"])
 
 def _auswahllisten(db: Session, benutzer: Angemeldet) -> dict:
     standorte = db.scalars(
-        beschraenke(select(Standort).order_by(Standort.name), Standort, db, benutzer)
+        beschraenke(
+            select(Standort).order_by(Standort.kurzzeichen, Standort.name),
+            Standort,
+            db,
+            benutzer,
+        )
     )
     return {
         "standorte": list(standorte),
@@ -90,13 +95,7 @@ def detail(
     anfrage = hole_im_mandanten(db, Angebotsanfrage, anfrage_id, benutzer)
     vergeben = {a.provider_id for a in anfrage.angebote}
     offene_provider = [
-        p
-        for p in db.scalars(
-            select(Provider)
-            .where(Provider.mandant_id == anfrage.mandant_id)
-            .order_by(Provider.name)
-        )
-        if p.id not in vergeben
+        p for p in db.scalars(select(Provider).order_by(Provider.name)) if p.id not in vergeben
     ]
     bestes = min(
         (a for a in anfrage.angebote if a.tco is not None), key=lambda a: a.tco, default=None
@@ -230,13 +229,11 @@ def provider_hinzufuegen(
     anfrage = hole_bearbeitbar(db, Angebotsanfrage, anfrage_id, bearbeiter)
     vorhanden = {a.provider_id for a in anfrage.angebote}
     for pid in provider_ids:
-        provider = hole_im_mandanten(db, Provider, pid, bearbeiter)
-        if provider.mandant_id != anfrage.mandant_id:
-            raise HTTPException(
-                status_code=400, detail="Provider gehoert zu einem anderen Mandanten."
-            )
+        if db.get(Provider, pid) is None:
+            raise HTTPException(status_code=404, detail="Provider nicht gefunden.")
         if pid not in vorhanden:
             anfrage.angebote.append(Angebot(provider_id=pid, status=AngebotStatus.ANGEFRAGT))
+            vorhanden.add(pid)
     protokolliere(
         db,
         request,

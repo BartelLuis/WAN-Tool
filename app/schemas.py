@@ -8,10 +8,13 @@ from pydantic import BaseModel, ConfigDict
 from app.models import (
     AnfrageStatus,
     AngebotStatus,
+    IpArt,
     Leitungsart,
     LeitungStatus,
     MandantArt,
+    RufnummernArt,
     Technologie,
+    UebergabeMedium,
 )
 
 
@@ -45,7 +48,6 @@ class StandortOut(Basis):
 
 class ProviderOut(Basis):
     id: int
-    mandant: MandantOut
     name: str
     kundennummer: str | None
     ansprechpartner: str | None
@@ -54,24 +56,45 @@ class ProviderOut(Basis):
     stoerungshotline: str | None
 
 
+class IpAdresseOut(Basis):
+    art: IpArt
+    adresse: str
+    bemerkung: str | None
+
+
+class RufnummerOut(Basis):
+    art: RufnummernArt
+    vorwahl: str | None
+    rufnummer: str
+    durchwahl_von: str | None
+    durchwahl_bis: str | None
+    bemerkung: str | None
+
+
 class LeitungOut(Basis):
     id: int
     mandant: MandantOut
-    bezeichnung: str
+    anzeigename: str
     art: Leitungsart
     technologie: Technologie
     status: LeitungStatus
     provider: ProviderOut | None
+    provider_kennung: str | None
+    tk_bevorrechtigt: bool
     standort_a: StandortOut | None
     standort_b: StandortOut | None
     bandbreite_down_mbit: int | None
     bandbreite_up_mbit: int | None
-    sprachkanaele: int | None
-    rufnummernblock: str | None
-    circuit_id: str | None
-    anschlusskennung: str | None
-    ip_transfernetz: str | None
+    feste_ip: bool
+    ip_adressen: list[IpAdresseOut]
+    nat: bool
     ip_lan_netz: str | None
+    tk: bool
+    sprachkanaele: int | None
+    rufnummern: list[RufnummerOut]
+    uebergabe_geraet: str | None
+    uebergabe_port: str | None
+    uebergabe_medium: UebergabeMedium | None
     sla: str | None
     vertragsnummer: str | None
     kosten_monatlich: Decimal | None

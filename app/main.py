@@ -19,6 +19,7 @@ from app.database import Base, SessionLocal, engine, get_db
 from app.deps import Angemeldet, beschraenke, sichtbare_mandanten
 from app.kuerzel import anschrift_teilen, kuerzel_neu_vergeben, naechste_nummer
 from app.middleware import AuthentifizierungsMiddleware, SicherheitsHeaderMiddleware
+from app.migrationen import leitungen_umstellen, provider_global_machen
 from app.models import (
     AnfrageStatus,
     Angebotsanfrage,
@@ -51,6 +52,8 @@ def init_db(versuche: int = 30, pause: float = 2.0) -> None:
         raise RuntimeError("Datenbankverbindung konnte nicht aufgebaut werden.")
     administratoren_entkoppeln()
     kuerzel_einfuehren()
+    leitungen_umstellen()
+    provider_global_machen()
 
 
 def administratoren_entkoppeln() -> None:
@@ -310,7 +313,7 @@ def dashboard(request: Request, benutzer: Angemeldet, db: Session = Depends(get_
 
     kennzahlen = {
         "standorte": zaehle(Standort),
-        "provider": zaehle(Provider),
+        "provider": db.scalar(select(func.count(Provider.id))) or 0,
         "leitungen": zaehle(Leitung),
         "aktiv": db.scalar(aktiv_stmt) or 0,
         "kosten": db.scalar(kosten_stmt),

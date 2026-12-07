@@ -13,27 +13,34 @@ from app.models import (
     Angebotsanfrage,
     AngebotStatus,
     Leitung,
+    Leitungsart,
     LeitungStatus,
 )
 
 CSV_SPALTEN = [
     "ID",
     "Mandant",
-    "Bezeichnung",
+    "Leitung",
     "Art",
     "Technologie",
     "Status",
     "Provider",
+    "Provider-Kennung",
+    "TK-bevorrechtigt",
     "Standort A",
     "Standort B",
     "Down (Mbit/s)",
     "Up (Mbit/s)",
-    "Sprachkanaele",
-    "Rufnummernblock",
-    "Circuit-ID",
-    "Anschlusskennung",
-    "Transfernetz",
+    "Feste IP",
+    "IP-Adressen / Netze",
+    "NAT",
     "LAN-Netz",
+    "TK",
+    "Sprachkanaele",
+    "Rufnummern",
+    "Uebergabe Geraet",
+    "Uebergabe Port",
+    "Uebergabe Medium",
     "SLA",
     "Vertragsnummer",
     "Kosten monatlich",
@@ -44,6 +51,10 @@ CSV_SPALTEN = [
 ]
 
 
+def _ja_nein(wert: bool) -> str:
+    return "ja" if wert else "nein"
+
+
 def leitungen_csv(leitungen: Iterable[Leitung]) -> str:
     puffer = io.StringIO()
     writer = csv.writer(puffer, delimiter=";", lineterminator="\r\n")
@@ -52,22 +63,28 @@ def leitungen_csv(leitungen: Iterable[Leitung]) -> str:
         writer.writerow(
             [
                 leitung.id,
-                leitung.mandant.name if leitung.mandant else "",
-                leitung.bezeichnung,
+                leitung.mandant.auswahlname if leitung.mandant else "",
+                leitung.anzeigename,
                 leitung.art.value,
                 leitung.technologie.value,
                 leitung.status.value,
                 leitung.provider.name if leitung.provider else "",
-                leitung.standort_a.name if leitung.standort_a else "",
-                leitung.standort_b.name if leitung.standort_b else "",
+                leitung.provider_kennung or "",
+                _ja_nein(leitung.tk_bevorrechtigt),
+                leitung.standort_a.auswahlname if leitung.standort_a else "",
+                leitung.standort_b.auswahlname if leitung.standort_b else "",
                 leitung.bandbreite_down_mbit or "",
                 leitung.bandbreite_up_mbit or "",
-                leitung.sprachkanaele or "",
-                leitung.rufnummernblock or "",
-                leitung.circuit_id or "",
-                leitung.anschlusskennung or "",
-                leitung.ip_transfernetz or "",
+                _ja_nein(leitung.feste_ip),
+                ", ".join(e.anzeige for e in leitung.ip_adressen),
+                _ja_nein(leitung.nat),
                 leitung.ip_lan_netz or "",
+                _ja_nein(leitung.tk),
+                leitung.sprachkanaele or "",
+                leitung.rufnummern_text,
+                leitung.uebergabe_geraet or "",
+                leitung.uebergabe_port or "",
+                leitung.uebergabe_medium.value if leitung.uebergabe_medium else "",
                 leitung.sla or "",
                 leitung.vertragsnummer or "",
                 leitung.kosten_monatlich or "",
@@ -134,9 +151,9 @@ def angebot_beauftragen(db: Session, angebot: Angebot) -> Leitung:
     angebot.status = AngebotStatus.BEAUFTRAGT
     anfrage.status = AnfrageStatus.BEAUFTRAGT
 
+    sprachkanaele = angebot.sprachkanaele or anfrage.wunsch_sprachkanaele
     leitung = Leitung(
         mandant_id=anfrage.mandant_id,
-        bezeichnung=anfrage.titel,
         art=anfrage.art,
         technologie=angebot.technologie or anfrage.wunsch_technologie,
         status=LeitungStatus.BESTELLT,
@@ -145,12 +162,15 @@ def angebot_beauftragen(db: Session, angebot: Angebot) -> Leitung:
         standort_b_id=anfrage.standort_b_id,
         bandbreite_down_mbit=angebot.bandbreite_down_mbit or anfrage.wunsch_down_mbit,
         bandbreite_up_mbit=angebot.bandbreite_up_mbit or anfrage.wunsch_up_mbit,
-        sprachkanaele=angebot.sprachkanaele or anfrage.wunsch_sprachkanaele,
+        # Sprachkanaele werden nur mit TK-Anteil angezeigt und gepflegt.
+        tk=anfrage.art == Leitungsart.TK or sprachkanaele is not None,
+        sprachkanaele=sprachkanaele,
         kosten_monatlich=angebot.kosten_monatlich,
         kosten_einmalig=angebot.kosten_einmalig,
         kuendigungsfrist_monate=3,
         sla=angebot.sla,
-        notizen=f"Angelegt aus Angebotsanfrage #{anfrage.id} am {date.today():%d.%m.%Y}.",
+        notizen=f"Angelegt aus Angebotsanfrage #{anfrage.id} ({anfrage.titel}) "
+        f"am {date.today():%d.%m.%Y}.",
         anfrage_id=anfrage.id,
     )
     if angebot.laufzeit_monate:

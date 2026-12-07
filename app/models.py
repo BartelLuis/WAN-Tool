@@ -16,6 +16,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false,
     func,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -83,6 +84,31 @@ class LeitungStatus(enum.StrEnum):
     AUSSER_BETRIEB = "ausser Betrieb"
 
 
+class IpArt(enum.StrEnum):
+    __str__ = enum.Enum.__str__
+
+    EINZEL = "Einzel-IP"
+    NETZ = "IP-Netz"
+
+
+class RufnummernArt(enum.StrEnum):
+    __str__ = enum.Enum.__str__
+
+    EINZEL = "Einzelrufnummer"
+    BLOCK = "Rufnummernblock"
+
+
+class UebergabeMedium(enum.StrEnum):
+    __str__ = enum.Enum.__str__
+
+    KUPFER = "Kupfer (RJ45)"
+    LWL_SINGLEMODE = "LWL Singlemode"
+    LWL_MULTIMODE = "LWL Multimode"
+    KOAX = "Koax"
+    FUNK = "Funk"
+    SONSTIGE = "Sonstige"
+
+
 class AnfrageStatus(enum.StrEnum):
     __str__ = enum.Enum.__str__
 
@@ -142,6 +168,11 @@ class Mandant(TimestampMixin, Base):
     @property
     def nummer_text(self) -> str:
         return f"{self.nummer:03d}" if self.nummer is not None else ""
+
+    @property
+    def auswahlname(self) -> str:
+        """Darstellung in Auswahlfeldern, z.B. "110 - Stadt Musterstadt"."""
+        return f"{self.nummer_text} - {self.anzeigename}" if self.nummer_text else self.anzeigename
 
     def nachfahren_ids(self) -> set[int]:
         ids = {self.id}
@@ -259,20 +290,22 @@ class Standort(TimestampMixin, Base):
     def kuerzel_berechnen(self) -> str:
         return standort_kuerzel(self.mandant.nummer, self.ort, self.strasse, self.hausnummer)
 
+    @property
+    def auswahlname(self) -> str:
+        """Darstellung in Auswahlfeldern, z.B. "110XXXXXX000 - Rathaus"."""
+        return f"{self.kurzzeichen} - {self.name}" if self.kurzzeichen else self.name
+
     def __str__(self) -> str:
         return self.name
 
 
 class Provider(TimestampMixin, Base):
+    """Provider sind global und werden nur von Administratoren gepflegt."""
+
     __tablename__ = "provider"
-    __table_args__ = (UniqueConstraint("mandant_id", "name", name="uq_provider_mandant_name"),)
+    __table_args__ = (Index("uq_provider_name", "name", unique=True),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    mandant_id: Mapped[int] = mapped_column(
-        ForeignKey("mandanten.id", ondelete="RESTRICT"), index=True
-    )
-    mandant: Mapped[Mandant] = relationship()
-
     name: Mapped[str] = mapped_column(String(120))
     kundennummer: Mapped[str | None] = mapped_column(String(60))
     ansprechpartner: Mapped[str | None] = mapped_column(String(120))
@@ -295,7 +328,6 @@ class Leitung(TimestampMixin, Base):
     )
     mandant: Mapped[Mandant] = relationship()
 
-    bezeichnung: Mapped[str] = mapped_column(String(160))
     art: Mapped[Leitungsart] = mapped_column(Enum(Leitungsart), default=Leitungsart.WAN)
     technologie: Mapped[Technologie] = mapped_column(
         Enum(Technologie), default=Technologie.SONSTIGE
@@ -315,18 +347,34 @@ class Leitung(TimestampMixin, Base):
     provider: Mapped[Provider | None] = relationship()
     standort_a: Mapped[Standort | None] = relationship(foreign_keys=[standort_a_id])
     standort_b: Mapped[Standort | None] = relationship(foreign_keys=[standort_b_id])
+    # Kennung der Leitung beim Provider, z.B. Auftrags- oder Leitungsnummer.
+    provider_kennung: Mapped[str | None] = mapped_column(String(120))
+    tk_bevorrechtigt: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
 
     # Technische Daten
     bandbreite_down_mbit: Mapped[int | None] = mapped_column(Integer)
     bandbreite_up_mbit: Mapped[int | None] = mapped_column(Integer)
-    sprachkanaele: Mapped[int | None] = mapped_column(Integer)
-    rufnummernblock: Mapped[str | None] = mapped_column(String(160))
-    circuit_id: Mapped[str | None] = mapped_column(String(120))
-    anschlusskennung: Mapped[str | None] = mapped_column(String(120))
-    ip_transfernetz: Mapped[str | None] = mapped_column(String(120))
+    feste_ip: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    ip_adressen: Mapped[list[IpAdresse]] = relationship(
+        back_populates="leitung", cascade="all, delete-orphan", order_by="IpAdresse.reihenfolge"
+    )
+    nat: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    # Nur bei NAT gepflegt.
     ip_lan_netz: Mapped[str | None] = mapped_column(String(120))
     router_typ: Mapped[str | None] = mapped_column(String(120))
     sla: Mapped[str | None] = mapped_column(String(120))
+
+    # TK-Anteil; Sprachkanaele und Rufnummern werden nur damit gepflegt.
+    tk: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    sprachkanaele: Mapped[int | None] = mapped_column(Integer)
+    rufnummern: Mapped[list[Rufnummer]] = relationship(
+        back_populates="leitung", cascade="all, delete-orphan", order_by="Rufnummer.reihenfolge"
+    )
+
+    # Uebergabepunkt des Providers
+    uebergabe_geraet: Mapped[str | None] = mapped_column(String(120))
+    uebergabe_port: Mapped[str | None] = mapped_column(String(60))
+    uebergabe_medium: Mapped[UebergabeMedium | None] = mapped_column(Enum(UebergabeMedium))
 
     # Kaufmaennische Daten
     vertragsnummer: Mapped[str | None] = mapped_column(String(120))
@@ -352,8 +400,75 @@ class Leitung(TimestampMixin, Base):
         up = self.bandbreite_up_mbit or 0
         return f"{down} / {up} Mbit/s"
 
+    @property
+    def anzeigename(self) -> str:
+        """Leitungen haben keine eigene Bezeichnung: "Standortkuerzel - Provider"."""
+        teile = []
+        if self.standort_a:
+            teile.append(self.standort_a.kurzzeichen or self.standort_a.name)
+        if self.provider:
+            teile.append(self.provider.name)
+        return " - ".join(teile) if teile else f"Leitung #{self.id}"
+
+    @property
+    def feste_ip_text(self) -> str:
+        if not self.feste_ip:
+            return "nein"
+        return ", ".join(e.anzeige for e in self.ip_adressen) or "ja"
+
+    @property
+    def rufnummern_text(self) -> str:
+        return ", ".join(r.anzeige for r in self.rufnummern)
+
     def __str__(self) -> str:
-        return self.bezeichnung
+        return self.anzeigename
+
+
+class IpAdresse(Base):
+    """Feste IP einer Leitung: Einzel-IP oder IP-Netz in CIDR-Schreibweise."""
+
+    __tablename__ = "leitung_ip_adressen"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    leitung_id: Mapped[int] = mapped_column(
+        ForeignKey("leitungen.id", ondelete="CASCADE"), index=True
+    )
+    leitung: Mapped[Leitung] = relationship(back_populates="ip_adressen")
+    reihenfolge: Mapped[int] = mapped_column(Integer, default=0)
+    art: Mapped[IpArt] = mapped_column(Enum(IpArt))
+    adresse: Mapped[str] = mapped_column(String(50))
+    bemerkung: Mapped[str | None] = mapped_column(String(160))
+
+    @property
+    def anzeige(self) -> str:
+        return f"{self.art.value} {self.adresse}"
+
+
+class Rufnummer(Base):
+    """Einzelrufnummer oder Rufnummernblock (Stammnummer mit Durchwahlbereich)."""
+
+    __tablename__ = "leitung_rufnummern"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    leitung_id: Mapped[int] = mapped_column(
+        ForeignKey("leitungen.id", ondelete="CASCADE"), index=True
+    )
+    leitung: Mapped[Leitung] = relationship(back_populates="rufnummern")
+    reihenfolge: Mapped[int] = mapped_column(Integer, default=0)
+    art: Mapped[RufnummernArt] = mapped_column(Enum(RufnummernArt))
+    vorwahl: Mapped[str | None] = mapped_column(String(10))
+    # Bei Bloecken die Stammnummer.
+    rufnummer: Mapped[str] = mapped_column(String(20))
+    durchwahl_von: Mapped[str | None] = mapped_column(String(6))
+    durchwahl_bis: Mapped[str | None] = mapped_column(String(6))
+    bemerkung: Mapped[str | None] = mapped_column(String(160))
+
+    @property
+    def anzeige(self) -> str:
+        nummer = " ".join(filter(None, [self.vorwahl, self.rufnummer]))
+        if self.art == RufnummernArt.BLOCK:
+            return f"{nummer}-{self.durchwahl_von} bis -{self.durchwahl_bis}"
+        return nummer
 
 
 class Angebotsanfrage(TimestampMixin, Base):

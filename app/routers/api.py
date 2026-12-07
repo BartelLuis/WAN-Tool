@@ -34,8 +34,7 @@ def standorte(benutzer: Angemeldet, db: Session = Depends(get_db)):
 
 @router.get("/provider", response_model=list[schemas.ProviderOut])
 def provider(benutzer: Angemeldet, db: Session = Depends(get_db)):
-    stmt = beschraenke(select(Provider).order_by(Provider.name), Provider, db, benutzer)
-    return list(db.scalars(stmt))
+    return list(db.scalars(select(Provider).order_by(Provider.name)))
 
 
 @router.get("/leitungen", response_model=list[schemas.LeitungOut])
@@ -45,7 +44,7 @@ def leitungen(
     art: str = "",
     status: str = "",
 ):
-    stmt = beschraenke(select(Leitung).order_by(Leitung.bezeichnung), Leitung, db, benutzer)
+    stmt = beschraenke(select(Leitung).order_by(Leitung.id), Leitung, db, benutzer)
     if art_enum := forms.to_enum(Leitungsart, art):
         stmt = stmt.where(Leitung.art == art_enum)
     if status_enum := forms.to_enum(LeitungStatus, status):
