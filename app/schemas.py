@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict
 from app.models import (
     AnfrageStatus,
     AngebotStatus,
+    IpArt,
     Leitungsart,
     LeitungStatus,
     MandantArt,
@@ -45,7 +46,6 @@ class StandortOut(Basis):
 
 class ProviderOut(Basis):
     id: int
-    mandant: MandantOut
     name: str
     kundennummer: str | None
     ansprechpartner: str | None
@@ -57,20 +57,23 @@ class ProviderOut(Basis):
 class LeitungOut(Basis):
     id: int
     mandant: MandantOut
-    bezeichnung: str
+    anzeigename: str
     art: Leitungsart
     technologie: Technologie
     status: LeitungStatus
     provider: ProviderOut | None
+    provider_kennung: str | None
+    tk_bevorrechtigt: bool
     standort_a: StandortOut | None
     standort_b: StandortOut | None
     bandbreite_down_mbit: int | None
     bandbreite_up_mbit: int | None
     sprachkanaele: int | None
     rufnummernblock: str | None
-    circuit_id: str | None
-    anschlusskennung: str | None
-    ip_transfernetz: str | None
+    feste_ip: bool
+    ip_art: IpArt | None
+    ip_adresse: str | None
+    nat: bool
     ip_lan_netz: str | None
     sla: str | None
     vertragsnummer: str | None

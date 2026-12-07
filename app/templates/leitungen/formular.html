@@ -9,18 +9,13 @@
   <div class="card-body">
     <h2 class="h6 text-uppercase text-muted">Allgemein</h2>
     <div class="row g-3 mb-4">
-      <div class="col-md-3">
+      <div class="col-md-4">
         <label class="form-label" for="mandant">Mandant *</label>
         <select class="form-select" id="mandant" name="mandant_id" required>
           {% for m in mandanten %}
-          <option value="{{ m.id }}" {{ 'selected' if l and l.mandant_id == m.id }}>{{ m.anzeigename }}</option>
+          <option value="{{ m.id }}" {{ 'selected' if l and l.mandant_id == m.id }}>{{ m.auswahlname }}</option>
           {% endfor %}
         </select>
-      </div>
-      <div class="col-md-5">
-        <label class="form-label" for="bez">Bezeichnung *</label>
-        <input class="form-control" id="bez" name="bezeichnung" required maxlength="160"
-               value="{{ l.bezeichnung if l else '' }}">
       </div>
       <div class="col-md-2">
         <label class="form-label" for="art">Art</label>
@@ -38,7 +33,7 @@
           {% endfor %}
         </select>
       </div>
-      <div class="col-md-3">
+      <div class="col-md-4">
         <label class="form-label" for="tech">Technologie</label>
         <select class="form-select" id="tech" name="technologie">
           {% for t in Technologie %}
@@ -46,7 +41,7 @@
           {% endfor %}
         </select>
       </div>
-      <div class="col-md-3">
+      <div class="col-md-4">
         <label class="form-label" for="provider">Provider</label>
         <select class="form-select" id="provider" name="provider_id">
           <option value="">-</option>
@@ -55,21 +50,34 @@
           {% endfor %}
         </select>
       </div>
-      <div class="col-md-3">
+      <div class="col-md-4">
+        <label class="form-label" for="pkennung">Provider-Kennung</label>
+        <input class="form-control" id="pkennung" name="provider_kennung" maxlength="120"
+               placeholder="Kennung der Leitung beim Provider"
+               value="{{ l.provider_kennung or '' if l else '' }}">
+      </div>
+      <div class="col-md-4 d-flex align-items-end">
+        <div class="form-check form-switch mb-2">
+          <input class="form-check-input" type="checkbox" role="switch" id="tk-vorrang"
+                 name="tk_bevorrechtigt" value="1" {{ 'checked' if l and l.tk_bevorrechtigt }}>
+          <label class="form-check-label" for="tk-vorrang">TK-bevorrechtigt</label>
+        </div>
+      </div>
+      <div class="col-md-6">
         <label class="form-label" for="sa">Standort A</label>
         <select class="form-select" id="sa" name="standort_a_id">
           <option value="">-</option>
           {% for s in standorte %}
-          <option value="{{ s.id }}" {{ 'selected' if l and l.standort_a_id == s.id }}>{{ s.name }}</option>
+          <option value="{{ s.id }}" {{ 'selected' if l and l.standort_a_id == s.id }}>{{ s.auswahlname }}</option>
           {% endfor %}
         </select>
       </div>
-      <div class="col-md-3">
+      <div class="col-md-6">
         <label class="form-label" for="sb">Standort B (bei Punkt-zu-Punkt)</label>
         <select class="form-select" id="sb" name="standort_b_id">
           <option value="">-</option>
           {% for s in standorte %}
-          <option value="{{ s.id }}" {{ 'selected' if l and l.standort_b_id == s.id }}>{{ s.name }}</option>
+          <option value="{{ s.id }}" {{ 'selected' if l and l.standort_b_id == s.id }}>{{ s.auswahlname }}</option>
           {% endfor %}
         </select>
       </div>
@@ -97,24 +105,38 @@
         <input class="form-control" id="rufnr" name="rufnummernblock" maxlength="160"
                value="{{ l.rufnummernblock or '' if l else '' }}">
       </div>
-      <div class="col-md-3">
-        <label class="form-label" for="circuit">Circuit-ID</label>
-        <input class="form-control" id="circuit" name="circuit_id" maxlength="120"
-               value="{{ l.circuit_id or '' if l else '' }}">
+      <div class="col-md-2 d-flex align-items-end">
+        <div class="form-check form-switch mb-2">
+          <input class="form-check-input" type="checkbox" role="switch" id="feste-ip"
+                 name="feste_ip" value="1" {{ 'checked' if l and l.feste_ip }}>
+          <label class="form-check-label" for="feste-ip">Feste IP</label>
+        </div>
       </div>
-      <div class="col-md-3">
-        <label class="form-label" for="kennung">Anschlusskennung</label>
-        <input class="form-control" id="kennung" name="anschlusskennung" maxlength="120"
-               value="{{ l.anschlusskennung or '' if l else '' }}">
+      <div class="col-md-2" data-abhaengig-von="feste-ip">
+        <label class="form-label" for="ip-art">Typ</label>
+        <select class="form-select" id="ip-art" name="ip_art">
+          {% for a in IpArt %}
+          <option value="{{ a.value }}" {{ 'selected' if l and l.ip_art == a }}>{{ a.value }}</option>
+          {% endfor %}
+        </select>
       </div>
-      <div class="col-md-3">
-        <label class="form-label" for="transfer">Transfernetz</label>
-        <input class="form-control" id="transfer" name="ip_transfernetz" maxlength="120"
-               value="{{ l.ip_transfernetz or '' if l else '' }}">
+      <div class="col-md-3" data-abhaengig-von="feste-ip">
+        <label class="form-label" for="ip-adresse">IP-Adresse / Netz (CIDR)</label>
+        <input class="form-control" id="ip-adresse" name="ip_adresse" maxlength="50"
+               placeholder="z.B. 203.0.113.10/32 oder 203.0.113.8/29"
+               value="{{ l.ip_adresse or '' if l else '' }}">
       </div>
-      <div class="col-md-3">
-        <label class="form-label" for="lan">LAN-Netz</label>
+      <div class="col-md-2 d-flex align-items-end">
+        <div class="form-check form-switch mb-2">
+          <input class="form-check-input" type="checkbox" role="switch" id="nat"
+                 name="nat" value="1" {{ 'checked' if l and l.nat }}>
+          <label class="form-check-label" for="nat">NAT</label>
+        </div>
+      </div>
+      <div class="col-md-3" data-abhaengig-von="nat">
+        <label class="form-label" for="lan">LAN-Netz (CIDR)</label>
         <input class="form-control" id="lan" name="ip_lan_netz" maxlength="120"
+               placeholder="z.B. 192.168.10.0/24"
                value="{{ l.ip_lan_netz or '' if l else '' }}">
       </div>
       <div class="col-md-6">
@@ -182,7 +204,7 @@
 </form>
 {% if l %}
 <form id="leitung-loeschen" method="post" action="/leitungen/{{ l.id }}/loeschen"
-      data-bestaetigen="Leitung &quot;{{ l.bezeichnung }}&quot; wirklich loeschen?">
+      data-bestaetigen="Leitung &quot;{{ l.anzeigename }}&quot; wirklich loeschen?">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 </form>
 {% endif %}

@@ -1,6 +1,6 @@
 {% extends "basis.html" %}
 {% set l = leitung %}
-{% block ueberschrift %}{{ l.bezeichnung }}{% endblock %}
+{% block ueberschrift %}{{ l.anzeigename }}{% endblock %}
 {% block aktionen %}
   <a class="btn btn-outline-secondary" href="/leitungen">Zurueck</a>
   {% if benutzer and benutzer.darf_schreiben %}
@@ -14,10 +14,11 @@
 
 {% block inhalt %}
 <div class="mb-3">
-  <span class="badge text-bg-{{ status_farbe(l.mandant.art) }}">{{ l.mandant.anzeigename }}</span>
+  <span class="badge text-bg-{{ status_farbe(l.mandant.art) }}">{{ l.mandant.auswahlname }}</span>
   <span class="badge text-bg-{{ status_farbe(l.status) }}">{{ l.status.value }}</span>
   <span class="badge text-bg-secondary">{{ l.art.value }}</span>
   <span class="badge text-bg-light text-dark">{{ l.technologie.value }}</span>
+  {% if l.tk_bevorrechtigt %}<span class="badge text-bg-danger">TK-bevorrechtigt</span>{% endif %}
 </div>
 
 <div class="row g-3">
@@ -25,10 +26,11 @@
     <div class="card shadow-sm h-100">
       <div class="card-header">Zuordnung</div>
       <table class="table table-sm mb-0">
-        {{ zeile("Mandant", l.mandant.anzeigename) }}
+        {{ zeile("Mandant", l.mandant.auswahlname) }}
         {{ zeile("Provider", l.provider.name if l.provider else None) }}
-        {{ zeile("Standort A", l.standort_a.name if l.standort_a else None) }}
-        {{ zeile("Standort B", l.standort_b.name if l.standort_b else None) }}
+        {{ zeile("Provider-Kennung", l.provider_kennung) }}
+        {{ zeile("Standort A", l.standort_a.auswahlname if l.standort_a else None) }}
+        {{ zeile("Standort B", l.standort_b.auswahlname if l.standort_b else None) }}
         {{ zeile("Aus Anfrage", ("#" ~ l.anfrage.id ~ " " ~ l.anfrage.titel) if l.anfrage else None) }}
       </table>
     </div>
@@ -37,13 +39,12 @@
     <div class="card shadow-sm h-100">
       <div class="card-header">Technik</div>
       <table class="table table-sm mb-0">
+        {{ zeile("TK-bevorrechtigt", "ja" if l.tk_bevorrechtigt else "nein") }}
         {{ zeile("Bandbreite", l.bandbreite_text) }}
         {{ zeile("Sprachkanaele", l.sprachkanaele) }}
         {{ zeile("Rufnummernblock", l.rufnummernblock) }}
-        {{ zeile("Circuit-ID", l.circuit_id) }}
-        {{ zeile("Anschlusskennung", l.anschlusskennung) }}
-        {{ zeile("Transfernetz", l.ip_transfernetz) }}
-        {{ zeile("LAN-Netz", l.ip_lan_netz) }}
+        {{ zeile("Feste IP", l.feste_ip_text) }}
+        {{ zeile("NAT", ("ja, LAN-Netz " ~ l.ip_lan_netz if l.ip_lan_netz else "ja") if l.nat else "nein") }}
         {{ zeile("Router / Endgeraet", l.router_typ) }}
         {{ zeile("SLA", l.sla) }}
       </table>

@@ -1,7 +1,9 @@
+import ipaddress
+
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy import or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from app import forms
 from app.database import get_db
@@ -15,6 +17,7 @@ from app.deps import (
     hole_im_mandanten,
 )
 from app.models import (
+    IpArt,
     Leitung,
     Leitungsart,
     LeitungStatus,
@@ -30,13 +33,16 @@ router = APIRouter(prefix="/leitungen", tags=["Leitungen"])
 
 
 def _auswahllisten(db: Session, benutzer: Angemeldet) -> dict:
-    """Standorte und Provider, die dem Benutzer sichtbar sind."""
+    """Sichtbare Standorte, alle (globalen) Provider und die waehlbaren Mandanten."""
     standorte = db.scalars(
-        beschraenke(select(Standort).order_by(Standort.name), Standort, db, benutzer)
+        beschraenke(
+            select(Standort).order_by(Standort.kurzzeichen, Standort.name),
+            Standort,
+            db,
+            benutzer,
+        )
     )
-    providerliste = db.scalars(
-        beschraenke(select(Provider).order_by(Provider.name), Provider, db, benutzer)
-    )
+    providerliste = db.scalars(select(Provider).order_by(Provider.name))
     return {
         "standorte": list(standorte),
         "providerliste": list(providerliste),
@@ -52,7 +58,23 @@ def _gefiltert(
     provider_id: str,
     suche: str,
 ) -> list[Leitung]:
-    stmt = beschraenke(select(Leitung).order_by(Leitung.bezeichnung), Leitung, db, benutzer)
+    standort_a = aliased(Standort)
+    standort_b = aliased(Standort)
+    stmt = (
+        select(Leitung)
+        .outerjoin(standort_a, Leitung.standort_a_id == standort_a.id)
+        .outerjoin(standort_b, Leitung.standort_b_id == standort_b.id)
+        .outerjoin(Provider, Leitung.provider_id == Provider.id)
+        # Sortiert wie der Anzeigename "Standortkuerzel - Provider".
+        .order_by(
+            standort_a.id.is_(None),
+            standort_a.kurzzeichen,
+            standort_a.name,
+            Provider.name,
+            Leitung.id,
+        )
+    )
+    stmt = beschraenke(stmt, Leitung, db, benutzer)
     if art_enum := forms.to_enum(Leitungsart, art):
         stmt = stmt.where(Leitung.art == art_enum)
     if status_enum := forms.to_enum(LeitungStatus, status):
@@ -63,11 +85,16 @@ def _gefiltert(
         muster = f"%{begriff}%"
         stmt = stmt.where(
             or_(
-                Leitung.bezeichnung.like(muster),
-                Leitung.circuit_id.like(muster),
+                Leitung.provider_kennung.like(muster),
                 Leitung.vertragsnummer.like(muster),
-                Leitung.anschlusskennung.like(muster),
                 Leitung.rufnummernblock.like(muster),
+                Leitung.ip_adresse.like(muster),
+                Leitung.ip_lan_netz.like(muster),
+                Provider.name.like(muster),
+                standort_a.kurzzeichen.like(muster),
+                standort_a.name.like(muster),
+                standort_b.kurzzeichen.like(muster),
+                standort_b.name.like(muster),
             )
         )
     return list(db.scalars(stmt))
@@ -154,17 +181,55 @@ def _pruefe_zuordnung(
     standort_b: int | None,
     provider: int | None,
 ) -> None:
-    """Verhindert, dass Standorte oder Provider fremder Mandanten verknuepft werden."""
-    zu_pruefen = ((Standort, standort_a), (Standort, standort_b), (Provider, provider))
-    for modell, obj_id in zu_pruefen:
-        if obj_id is None:
+    """Standorte muessen zum Mandanten der Leitung gehoeren; Provider sind global."""
+    for standort_id in (standort_a, standort_b):
+        if standort_id is None:
             continue
-        obj = hole_im_mandanten(db, modell, obj_id, benutzer)
-        if obj.mandant_id != mandant_id:
+        standort = hole_im_mandanten(db, Standort, standort_id, benutzer)
+        if standort.mandant_id != mandant_id:
             raise HTTPException(
                 status_code=400,
-                detail="Standorte und Provider muessen zum gewaehlten Mandanten gehoeren.",
+                detail="Standorte muessen zum gewaehlten Mandanten gehoeren.",
             )
+    if provider is not None and db.get(Provider, provider) is None:
+        raise HTTPException(status_code=404, detail="Provider nicht gefunden.")
+
+
+def _cidr(wert: str, art: IpArt, feld: str) -> str | None:
+    """Prueft eine Adresse bzw. ein Netz in CIDR-Schreibweise und gibt sie einheitlich zurueck.
+
+    Eine Einzel-IP wird immer mit vollem Praefix gespeichert (/32 bzw. /128).
+    """
+    text = forms.to_str(wert)
+    if text is None:
+        return None
+    if art == IpArt.EINZEL:
+        try:
+            adresse = ipaddress.ip_interface(text)
+        except ValueError:
+            adresse = None
+        if adresse is None or adresse.network.prefixlen != adresse.max_prefixlen:
+            raise HTTPException(
+                status_code=400,
+                detail=f"{feld}: {text} ist keine einzelne IP-Adresse "
+                "(z.B. 203.0.113.10 oder 203.0.113.10/32).",
+            )
+        return str(adresse)
+    try:
+        if "/" not in text:
+            raise ValueError
+        return str(ipaddress.ip_network(text))
+    except ValueError:
+        try:
+            gemeint = ipaddress.ip_network(text, strict=False) if "/" in text else None
+        except ValueError:
+            gemeint = None
+        hinweis = f" Gemeint ist vermutlich {gemeint}." if gemeint else ""
+        raise HTTPException(
+            status_code=400,
+            detail=f"{feld}: {text} ist kein IP-Netz in CIDR-Schreibweise "
+            f"(z.B. 203.0.113.8/29).{hinweis}",
+        ) from None
 
 
 @router.post("/speichern")
@@ -174,20 +239,22 @@ def speichern(
     db: Session = Depends(get_db),
     leitung_id: str = Form(""),
     mandant_id: str = Form(...),
-    bezeichnung: str = Form(...),
     art: str = Form(Leitungsart.WAN.value),
     technologie: str = Form(Technologie.SONSTIGE.value),
     status: str = Form(LeitungStatus.GEPLANT.value),
     provider_id: str = Form(""),
+    provider_kennung: str = Form(""),
+    tk_bevorrechtigt: str = Form(""),
     standort_a_id: str = Form(""),
     standort_b_id: str = Form(""),
     bandbreite_down_mbit: str = Form(""),
     bandbreite_up_mbit: str = Form(""),
     sprachkanaele: str = Form(""),
     rufnummernblock: str = Form(""),
-    circuit_id: str = Form(""),
-    anschlusskennung: str = Form(""),
-    ip_transfernetz: str = Form(""),
+    feste_ip: str = Form(""),
+    ip_art: str = Form(""),
+    ip_adresse: str = Form(""),
+    nat: str = Form(""),
     ip_lan_netz: str = Form(""),
     router_typ: str = Form(""),
     sla: str = Form(""),
@@ -211,25 +278,33 @@ def speichern(
     )
     _pruefe_zuordnung(db, bearbeiter, ziel_mandant, a_id, b_id, p_id)
 
+    mit_fester_ip = forms.to_str(feste_ip) is not None
+    mit_nat = forms.to_str(nat) is not None
+    ip_art_enum = forms.to_enum(IpArt, ip_art, IpArt.EINZEL) if mit_fester_ip else None
+    adresse = _cidr(ip_adresse, ip_art_enum, "Feste IP") if ip_art_enum else None
+    lan_netz = _cidr(ip_lan_netz, IpArt.NETZ, "LAN-Netz") if mit_nat else None
+
     lid = forms.to_int(leitung_id)
     leitung = hole_bearbeitbar(db, Leitung, lid, bearbeiter) if lid else Leitung()
 
     leitung.mandant_id = ziel_mandant
-    leitung.bezeichnung = bezeichnung.strip()
     leitung.art = forms.to_enum(Leitungsart, art, Leitungsart.WAN)
     leitung.technologie = forms.to_enum(Technologie, technologie, Technologie.SONSTIGE)
     leitung.status = forms.to_enum(LeitungStatus, status, LeitungStatus.GEPLANT)
     leitung.provider_id = p_id
+    leitung.provider_kennung = forms.to_str(provider_kennung)
+    leitung.tk_bevorrechtigt = forms.to_str(tk_bevorrechtigt) is not None
     leitung.standort_a_id = a_id
     leitung.standort_b_id = b_id
     leitung.bandbreite_down_mbit = forms.to_int(bandbreite_down_mbit)
     leitung.bandbreite_up_mbit = forms.to_int(bandbreite_up_mbit)
     leitung.sprachkanaele = forms.to_int(sprachkanaele)
     leitung.rufnummernblock = forms.to_str(rufnummernblock)
-    leitung.circuit_id = forms.to_str(circuit_id)
-    leitung.anschlusskennung = forms.to_str(anschlusskennung)
-    leitung.ip_transfernetz = forms.to_str(ip_transfernetz)
-    leitung.ip_lan_netz = forms.to_str(ip_lan_netz)
+    leitung.feste_ip = mit_fester_ip
+    leitung.ip_art = ip_art_enum
+    leitung.ip_adresse = adresse
+    leitung.nat = mit_nat
+    leitung.ip_lan_netz = lan_netz
     leitung.router_typ = forms.to_str(router_typ)
     leitung.sla = forms.to_str(sla)
     leitung.vertragsnummer = forms.to_str(vertragsnummer)
@@ -243,6 +318,8 @@ def speichern(
 
     db.add(leitung)
     db.flush()
+    # Standort und Provider fuer den Anzeigenamen neu laden.
+    db.expire(leitung, ["standort_a", "standort_b", "provider"])
     protokolliere(
         db,
         request,
@@ -250,7 +327,7 @@ def speichern(
         "gespeichert",
         "Leitung",
         leitung.id,
-        leitung.bezeichnung,
+        leitung.anzeigename,
         mandant_id=ziel_mandant,
     )
     db.commit()
@@ -272,7 +349,7 @@ def loeschen(
         "geloescht",
         "Leitung",
         leitung.id,
-        leitung.bezeichnung,
+        leitung.anzeigename,
         mandant_id=leitung.mandant_id,
     )
     db.delete(leitung)

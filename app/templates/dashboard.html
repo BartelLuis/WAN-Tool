@@ -56,8 +56,8 @@
           <tbody>
           {% for leitung in auslaufend %}
             <tr>
-              <td><a href="/leitungen/{{ leitung.id }}">{{ leitung.bezeichnung }}</a></td>
-              <td>{{ leitung.mandant.name }}</td>
+              <td><a href="/leitungen/{{ leitung.id }}">{{ leitung.anzeigename }}</a></td>
+              <td>{{ leitung.mandant.auswahlname }}</td>
               <td>{{ leitung.provider.name if leitung.provider else "-" }}</td>
               <td>{{ leitung.vertragsende | datum }}</td>
               <td>{{ leitung.kuendigungsfrist_monate or "-" }} Mon.</td>

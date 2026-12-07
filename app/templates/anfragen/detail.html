@@ -122,7 +122,7 @@
   <ul class="list-group list-group-flush">
     {% for l in a.leitungen %}
     <li class="list-group-item">
-      <a href="/leitungen/{{ l.id }}">{{ l.bezeichnung }}</a>
+      <a href="/leitungen/{{ l.id }}">{{ l.anzeigename }}</a>
       <span class="badge text-bg-{{ status_farbe(l.status) }}">{{ l.status.value }}</span>
     </li>
     {% endfor %}

@@ -42,4 +42,25 @@
       ereignis.preventDefault();
     }
   });
+
+  /* Bereiche mit data-abhaengig-von="<ID einer Checkbox>" erscheinen nur bei gesetztem Haken. */
+  function abhaengigeBereiche() {
+    document.querySelectorAll("[data-abhaengig-von]").forEach(function (bereich) {
+      var schalter = document.getElementById(bereich.getAttribute("data-abhaengig-von"));
+      if (!schalter) {
+        return;
+      }
+      bereich.hidden = !schalter.checked;
+      bereich.querySelectorAll("input, select, textarea").forEach(function (feld) {
+        feld.disabled = !schalter.checked;
+      });
+    });
+  }
+
+  document.addEventListener("change", function (ereignis) {
+    if (ereignis.target.matches("input[type=checkbox]")) {
+      abhaengigeBereiche();
+    }
+  });
+  abhaengigeBereiche();
 })();

@@ -28,6 +28,7 @@ templates.env.globals.update(
     Rolle=models.Rolle,
     Leitungsart=models.Leitungsart,
     Technologie=models.Technologie,
+    IpArt=models.IpArt,
     LeitungStatus=models.LeitungStatus,
     AnfrageStatus=models.AnfrageStatus,
     AngebotStatus=models.AngebotStatus,

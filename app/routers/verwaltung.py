@@ -44,7 +44,7 @@ def mandanten(request: Request, verwalter: Verwalter, db: Session = Depends(get_
 def _mandant_formular(request: Request, db: Session, mandant: Mandant | None) -> HTMLResponse:
     # Der Mandant selbst und seine Nachfahren scheiden als uebergeordneter Mandant aus.
     ausgeschlossen = mandant.nachfahren_ids() if mandant else set()
-    alle = list(db.scalars(select(Mandant).order_by(Mandant.name)))
+    alle = list(db.scalars(select(Mandant).order_by(Mandant.nummer)))
     uebergeordnete = [m for m in alle if m.id not in ausgeschlossen]
     vorschlag = None if mandant else naechste_nummer(m.nummer for m in alle)
     return templates.TemplateResponse(

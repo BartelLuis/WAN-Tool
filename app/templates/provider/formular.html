@@ -7,20 +7,12 @@
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <input type="hidden" name="provider_id" value="{{ e.id if e else '' }}">
   <div class="card-body row g-3">
-    <div class="col-md-4">
-      <label class="form-label" for="mandant">Mandant *</label>
-      <select class="form-select" id="mandant" name="mandant_id" required>
-        {% for m in mandanten %}
-        <option value="{{ m.id }}" {{ 'selected' if e and e.mandant_id == m.id }}>{{ m.anzeigename }}</option>
-        {% endfor %}
-      </select>
-    </div>
-    <div class="col-md-5">
+    <div class="col-md-8">
       <label class="form-label" for="name">Name *</label>
       <input class="form-control" id="name" name="name" required maxlength="120"
              value="{{ e.name if e else '' }}">
     </div>
-    <div class="col-md-3">
+    <div class="col-md-4">
       <label class="form-label" for="kdnr">Kundennummer</label>
       <input class="form-control" id="kdnr" name="kundennummer" maxlength="60"
              value="{{ e.kundennummer or '' if e else '' }}">

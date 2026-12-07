@@ -19,20 +19,22 @@ from app.models import (
 CSV_SPALTEN = [
     "ID",
     "Mandant",
-    "Bezeichnung",
+    "Leitung",
     "Art",
     "Technologie",
     "Status",
     "Provider",
+    "Provider-Kennung",
+    "TK-bevorrechtigt",
     "Standort A",
     "Standort B",
     "Down (Mbit/s)",
     "Up (Mbit/s)",
     "Sprachkanaele",
     "Rufnummernblock",
-    "Circuit-ID",
-    "Anschlusskennung",
-    "Transfernetz",
+    "Feste IP",
+    "IP-Adresse / Netz",
+    "NAT",
     "LAN-Netz",
     "SLA",
     "Vertragsnummer",
@@ -44,6 +46,10 @@ CSV_SPALTEN = [
 ]
 
 
+def _ja_nein(wert: bool) -> str:
+    return "ja" if wert else "nein"
+
+
 def leitungen_csv(leitungen: Iterable[Leitung]) -> str:
     puffer = io.StringIO()
     writer = csv.writer(puffer, delimiter=";", lineterminator="\r\n")
@@ -52,21 +58,23 @@ def leitungen_csv(leitungen: Iterable[Leitung]) -> str:
         writer.writerow(
             [
                 leitung.id,
-                leitung.mandant.name if leitung.mandant else "",
-                leitung.bezeichnung,
+                leitung.mandant.auswahlname if leitung.mandant else "",
+                leitung.anzeigename,
                 leitung.art.value,
                 leitung.technologie.value,
                 leitung.status.value,
                 leitung.provider.name if leitung.provider else "",
-                leitung.standort_a.name if leitung.standort_a else "",
-                leitung.standort_b.name if leitung.standort_b else "",
+                leitung.provider_kennung or "",
+                _ja_nein(leitung.tk_bevorrechtigt),
+                leitung.standort_a.auswahlname if leitung.standort_a else "",
+                leitung.standort_b.auswahlname if leitung.standort_b else "",
                 leitung.bandbreite_down_mbit or "",
                 leitung.bandbreite_up_mbit or "",
                 leitung.sprachkanaele or "",
                 leitung.rufnummernblock or "",
-                leitung.circuit_id or "",
-                leitung.anschlusskennung or "",
-                leitung.ip_transfernetz or "",
+                leitung.ip_art.value if leitung.feste_ip and leitung.ip_art else "nein",
+                leitung.ip_adresse or "",
+                _ja_nein(leitung.nat),
                 leitung.ip_lan_netz or "",
                 leitung.sla or "",
                 leitung.vertragsnummer or "",
@@ -136,7 +144,6 @@ def angebot_beauftragen(db: Session, angebot: Angebot) -> Leitung:
 
     leitung = Leitung(
         mandant_id=anfrage.mandant_id,
-        bezeichnung=anfrage.titel,
         art=anfrage.art,
         technologie=angebot.technologie or anfrage.wunsch_technologie,
         status=LeitungStatus.BESTELLT,
@@ -150,7 +157,8 @@ def angebot_beauftragen(db: Session, angebot: Angebot) -> Leitung:
         kosten_einmalig=angebot.kosten_einmalig,
         kuendigungsfrist_monate=3,
         sla=angebot.sla,
-        notizen=f"Angelegt aus Angebotsanfrage #{anfrage.id} am {date.today():%d.%m.%Y}.",
+        notizen=f"Angelegt aus Angebotsanfrage #{anfrage.id} ({anfrage.titel}) "
+        f"am {date.today():%d.%m.%Y}.",
         anfrage_id=anfrage.id,
     )
     if angebot.laufzeit_monate:

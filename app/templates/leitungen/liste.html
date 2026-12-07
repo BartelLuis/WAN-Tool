@@ -14,7 +14,7 @@
     <div class="col-md-3">
       <label class="form-label" for="f-suche">Suche</label>
       <input class="form-control" id="f-suche" name="suche" value="{{ filter.suche }}"
-             placeholder="Bezeichnung, Circuit-ID, Vertrag ...">
+             placeholder="Standort, Kuerzel, Provider, Kennung, IP ...">
     </div>
     <div class="col-md-2">
       <label class="form-label" for="f-art">Art</label>
@@ -52,7 +52,7 @@
     <table class="table table-hover tabelle-kompakt mb-0">
       <thead>
         <tr>
-          <th>Bezeichnung</th><th>Mandant</th><th>Art</th><th>Technologie</th><th>Provider</th>
+          <th>Leitung</th><th>Mandant</th><th>Art</th><th>Technologie</th><th>Provider</th>
           <th>Standort A</th><th>Standort B</th><th>Bandbreite</th>
           <th class="text-end">mtl. Kosten</th><th>Vertragsende</th><th>Status</th><th></th>
         </tr>
@@ -60,13 +60,16 @@
       <tbody>
       {% for l in leitungen %}
         <tr>
-          <td><a href="/leitungen/{{ l.id }}">{{ l.bezeichnung }}</a></td>
-          <td><span class="badge text-bg-{{ status_farbe(l.mandant.art) }}">{{ l.mandant.name }}</span></td>
+          <td>
+            <a href="/leitungen/{{ l.id }}">{{ l.anzeigename }}</a>
+            {% if l.tk_bevorrechtigt %}<span class="badge text-bg-danger ms-1" title="TK-bevorrechtigt">TK-Vorrang</span>{% endif %}
+          </td>
+          <td><span class="badge text-bg-{{ status_farbe(l.mandant.art) }}">{{ l.mandant.auswahlname }}</span></td>
           <td>{{ l.art.value }}</td>
           <td>{{ l.technologie.value }}</td>
           <td>{{ l.provider.name if l.provider else "-" }}</td>
-          <td>{{ l.standort_a.name if l.standort_a else "-" }}</td>
-          <td>{{ l.standort_b.name if l.standort_b else "-" }}</td>
+          <td>{{ l.standort_a.auswahlname if l.standort_a else "-" }}</td>
+          <td>{{ l.standort_b.auswahlname if l.standort_b else "-" }}</td>
           <td>{{ l.bandbreite_text }}</td>
           <td class="text-end">{{ l.kosten_monatlich | euro }}</td>
           <td>{{ l.vertragsende | datum }}</td>
