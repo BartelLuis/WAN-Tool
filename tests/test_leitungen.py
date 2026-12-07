@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from html.parser import HTMLParser
+
 import pytest
 from sqlalchemy import (
     Column,
@@ -32,6 +34,21 @@ from app.models import (
     Standort,
 )
 from tests.conftest import absenden, anmelden, benutzer_anlegen, mandant_anlegen
+
+
+class _Formular(HTMLParser):
+    def __init__(self, html: str):
+        super().__init__()
+        self.felder: dict[str, dict[str, str | None]] = {}
+        self.optionen: list[dict[str, str | None]] = []
+        self.feed(html)
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        attribute = dict(attrs)
+        if tag in {"input", "select"} and (name := attribute.get("name")):
+            self.felder[name] = attribute
+        elif tag == "option":
+            self.optionen.append(attribute)
 
 
 @pytest.fixture
@@ -89,7 +106,29 @@ def test_provider_sind_global_und_nur_von_administratoren_pflegbar(client, db, s
     assert db.query(Provider).count() == 1
 
 
-def test_leitung_mit_fester_ip_und_nat(client, db, stadt, rathaus, telekom):
+def test_leitungsformular_enthaelt_neue_statt_entfallener_felder(
+    client, db, stadt, rathaus, telekom
+):
+    benutzer_anlegen(db, "stadt-ma", stadt)
+    anmelden(client, "stadt-ma")
+
+    antwort = client.get("/leitungen/neu")
+    assert antwort.status_code == 200
+    formular = _Formular(antwort.text)
+    for name in ("tk_bevorrechtigt", "feste_ip", "nat"):
+        assert formular.felder[name]["type"] == "checkbox"
+        assert "checked" not in formular.felder[name]
+        assert f'for="{formular.felder[name]["id"]}"' in antwort.text
+    assert {"provider_kennung", "ip_art", "ip_adresse", "ip_lan_netz"} <= formular.felder.keys()
+    assert not set(ENTFALLENE_LEITUNGSSPALTEN) & formular.felder.keys()
+    assert {"Einzel-IP", "IP-Netz"} <= {o.get("value") for o in formular.optionen}
+    for name in ("feste_ip", "nat"):
+        assert f'data-abhaengig-von="{formular.felder[name]["id"]}"' in antwort.text
+    assert '<script src="/static/app.js" defer>' in antwort.text
+
+
+@pytest.mark.parametrize("art", ["WAN", "TK"])
+def test_leitung_mit_fester_ip_und_nat(client, db, stadt, rathaus, telekom, art):
     benutzer_anlegen(db, "stadt-ma", stadt)
     anmelden(client, "stadt-ma")
 
@@ -102,6 +141,7 @@ def test_leitung_mit_fester_ip_und_nat(client, db, stadt, rathaus, telekom):
         stadt,
         rathaus,
         telekom,
+        art=art,
         provider_kennung="DSL-4711",
         tk_bevorrechtigt="1",
         feste_ip="1",
@@ -124,6 +164,20 @@ def test_leitung_mit_fester_ip_und_nat(client, db, stadt, rathaus, telekom):
     assert "110MUSHAU012 - Telekom" in detail
     assert "Einzel-IP 203.0.113.10/32" in detail
 
+    bearbeiten = client.get(f"/leitungen/{leitung.id}/bearbeiten")
+    assert bearbeiten.status_code == 200
+    formular = _Formular(bearbeiten.text)
+    for name in ("tk_bevorrechtigt", "feste_ip", "nat"):
+        assert "checked" in formular.felder[name]
+    for name, wert in (
+        ("provider_kennung", "DSL-4711"),
+        ("ip_adresse", "203.0.113.10/32"),
+        ("ip_lan_netz", "192.168.10.0/24"),
+    ):
+        assert formular.felder[name]["value"] == wert
+    ausgewaehlt = {o.get("value") for o in formular.optionen if "selected" in o}
+    assert {art, "Einzel-IP"} <= ausgewaehlt
+
     # Abgewaehlte Kennzeichen verwerfen die abhaengigen Angaben ohne Pruefung.
     antwort = _leitung_speichern(
         client,
@@ -131,6 +185,7 @@ def test_leitung_mit_fester_ip_und_nat(client, db, stadt, rathaus, telekom):
         rathaus,
         telekom,
         leitung_id=str(leitung.id),
+        art=art,
         ip_art=IpArt.NETZ.value,
         ip_adresse="ungueltig",
         ip_lan_netz="192.168.10.0/24",
@@ -140,6 +195,12 @@ def test_leitung_mit_fester_ip_und_nat(client, db, stadt, rathaus, telekom):
     leitung = db.get(Leitung, leitung.id)
     assert (leitung.tk_bevorrechtigt, leitung.feste_ip, leitung.nat) == (False, False, False)
     assert (leitung.ip_art, leitung.ip_adresse, leitung.ip_lan_netz) == (None, None, None)
+
+    formular = _Formular(client.get(f"/leitungen/{leitung.id}/bearbeiten").text)
+    for name in ("tk_bevorrechtigt", "feste_ip", "nat"):
+        assert "checked" not in formular.felder[name]
+    for name in ("ip_adresse", "ip_lan_netz"):
+        assert formular.felder[name]["value"] == ""
 
 
 @pytest.mark.parametrize(
