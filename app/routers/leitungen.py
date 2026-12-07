@@ -1,8 +1,10 @@
 import ipaddress
+import re
+from itertools import zip_longest
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, aliased
 
 from app import forms
@@ -17,13 +19,17 @@ from app.deps import (
     hole_im_mandanten,
 )
 from app.models import (
+    IpAdresse,
     IpArt,
     Leitung,
     Leitungsart,
     LeitungStatus,
     Provider,
+    Rufnummer,
+    RufnummernArt,
     Standort,
     Technologie,
+    UebergabeMedium,
 )
 from app.security import protokolliere
 from app.services import leitungen_csv
@@ -83,12 +89,16 @@ def _gefiltert(
         stmt = stmt.where(Leitung.provider_id == pid)
     if begriff := forms.to_str(suche):
         muster = f"%{begriff}%"
+        # Rufnummern auch ohne Leerzeichen und ueber Vorwahl und Nummer hinweg finden.
+        ziffern = f"%{''.join(begriff.split())}%"
         stmt = stmt.where(
             or_(
                 Leitung.provider_kennung.like(muster),
                 Leitung.vertragsnummer.like(muster),
-                Leitung.rufnummernblock.like(muster),
-                Leitung.ip_adresse.like(muster),
+                Leitung.ip_adressen.any(IpAdresse.adresse.like(muster)),
+                Leitung.rufnummern.any(
+                    func.coalesce(Rufnummer.vorwahl, "").concat(Rufnummer.rufnummer).like(ziffern)
+                ),
                 Leitung.ip_lan_netz.like(muster),
                 Provider.name.like(muster),
                 standort_a.kurzzeichen.like(muster),
@@ -232,6 +242,92 @@ def _cidr(wert: str, art: IpArt, feld: str) -> str | None:
         ) from None
 
 
+def _ip_adressen(arten: list[str], adressen: list[str], bemerkungen: list[str]) -> list[IpAdresse]:
+    """Baut die Tabelle der festen IPs auf; leere Zeilen entfallen."""
+    ergebnis: list[IpAdresse] = []
+    zeilen = zip_longest(arten, adressen, bemerkungen, fillvalue="")
+    for nr, (art, adresse, bemerkung) in enumerate(zeilen, start=1):
+        notiz = forms.to_str(bemerkung)
+        if forms.to_str(adresse) is None and notiz is None:
+            continue
+        feld = f"Feste IP, Zeile {nr}"
+        typ = forms.to_enum(IpArt, art, IpArt.EINZEL)
+        wert = _cidr(adresse, typ, feld)
+        if wert is None:
+            raise HTTPException(status_code=400, detail=f"{feld}: Adresse fehlt.")
+        ergebnis.append(
+            IpAdresse(reihenfolge=len(ergebnis), art=typ, adresse=wert, bemerkung=notiz)
+        )
+    return ergebnis
+
+
+def _ziffern(wert: str, feld: str, laenge: int, plus: bool = False) -> str | None:
+    """Rufnummernteil ohne Leerzeichen; die Vorwahl darf mit + beginnen."""
+    text = "".join(wert.split())
+    if not text:
+        return None
+    if not re.fullmatch(r"\+?\d+" if plus else r"\d+", text) or len(text) > laenge:
+        erlaubt = "Ziffern, am Anfang auch +" if plus else "Ziffern"
+        raise HTTPException(
+            status_code=400,
+            detail=f"{feld}: {wert.strip()} ist ungueltig "
+            f"(hoechstens {laenge} Zeichen, nur {erlaubt}).",
+        )
+    return text
+
+
+def _rufnummern(
+    arten: list[str],
+    vorwahlen: list[str],
+    nummern: list[str],
+    von: list[str],
+    bis: list[str],
+    bemerkungen: list[str],
+) -> list[Rufnummer]:
+    """Baut die Rufnummerntabelle auf; leere Zeilen entfallen.
+
+    Ein Durchwahlbereich gehoert nur zu Rufnummernbloecken und wird sonst verworfen.
+    """
+    ergebnis: list[Rufnummer] = []
+    zeilen = zip_longest(arten, vorwahlen, nummern, von, bis, bemerkungen, fillvalue="")
+    for nr, (art, vorwahl, nummer, dw_von, dw_bis, bemerkung) in enumerate(zeilen, start=1):
+        typ = forms.to_enum(RufnummernArt, art, RufnummernArt.EINZEL)
+        block = typ == RufnummernArt.BLOCK
+        if not block:
+            dw_von = dw_bis = ""
+        if not any(forms.to_str(w) for w in (vorwahl, nummer, dw_von, dw_bis, bemerkung)):
+            continue
+        feld = f"Rufnummern, Zeile {nr}"
+        bezeichnung = "Stammnummer" if block else "Rufnummer"
+        stamm = _ziffern(nummer, f"{feld}, {bezeichnung}", 20)
+        anfang = _ziffern(dw_von, f"{feld}, Durchwahl von", 6)
+        ende = _ziffern(dw_bis, f"{feld}, Durchwahl bis", 6)
+        if stamm is None:
+            raise HTTPException(status_code=400, detail=f"{feld}: {bezeichnung} fehlt.")
+        if block and (anfang is None or ende is None):
+            raise HTTPException(
+                status_code=400,
+                detail=f"{feld}: Ein Rufnummernblock braucht Durchwahl von und bis.",
+            )
+        if block and int(anfang) > int(ende):
+            raise HTTPException(
+                status_code=400,
+                detail=f"{feld}: Durchwahl von ({anfang}) ist groesser als bis ({ende}).",
+            )
+        ergebnis.append(
+            Rufnummer(
+                reihenfolge=len(ergebnis),
+                art=typ,
+                vorwahl=_ziffern(vorwahl, f"{feld}, Vorwahl", 10, plus=True),
+                rufnummer=stamm,
+                durchwahl_von=anfang,
+                durchwahl_bis=ende,
+                bemerkung=forms.to_str(bemerkung),
+            )
+        )
+    return ergebnis
+
+
 @router.post("/speichern")
 def speichern(
     request: Request,
@@ -249,15 +345,25 @@ def speichern(
     standort_b_id: str = Form(""),
     bandbreite_down_mbit: str = Form(""),
     bandbreite_up_mbit: str = Form(""),
+    tk: str = Form(""),
     sprachkanaele: str = Form(""),
-    rufnummernblock: str = Form(""),
+    rn_art: list[str] = Form([]),
+    rn_vorwahl: list[str] = Form([]),
+    rn_nummer: list[str] = Form([]),
+    rn_von: list[str] = Form([]),
+    rn_bis: list[str] = Form([]),
+    rn_bemerkung: list[str] = Form([]),
     feste_ip: str = Form(""),
-    ip_art: str = Form(""),
-    ip_adresse: str = Form(""),
+    ip_art: list[str] = Form([]),
+    ip_adresse: list[str] = Form([]),
+    ip_bemerkung: list[str] = Form([]),
     nat: str = Form(""),
     ip_lan_netz: str = Form(""),
     router_typ: str = Form(""),
     sla: str = Form(""),
+    uebergabe_geraet: str = Form(""),
+    uebergabe_port: str = Form(""),
+    uebergabe_medium: str = Form(""),
     vertragsnummer: str = Form(""),
     kosten_monatlich: str = Form(""),
     kosten_einmalig: str = Form(""),
@@ -278,10 +384,13 @@ def speichern(
     )
     _pruefe_zuordnung(db, bearbeiter, ziel_mandant, a_id, b_id, p_id)
 
+    mit_tk = forms.to_str(tk) is not None
     mit_fester_ip = forms.to_str(feste_ip) is not None
     mit_nat = forms.to_str(nat) is not None
-    ip_art_enum = forms.to_enum(IpArt, ip_art, IpArt.EINZEL) if mit_fester_ip else None
-    adresse = _cidr(ip_adresse, ip_art_enum, "Feste IP") if ip_art_enum else None
+    rufnummern = (
+        _rufnummern(rn_art, rn_vorwahl, rn_nummer, rn_von, rn_bis, rn_bemerkung) if mit_tk else []
+    )
+    ip_adressen = _ip_adressen(ip_art, ip_adresse, ip_bemerkung) if mit_fester_ip else []
     lan_netz = _cidr(ip_lan_netz, IpArt.NETZ, "LAN-Netz") if mit_nat else None
 
     lid = forms.to_int(leitung_id)
@@ -298,15 +407,18 @@ def speichern(
     leitung.standort_b_id = b_id
     leitung.bandbreite_down_mbit = forms.to_int(bandbreite_down_mbit)
     leitung.bandbreite_up_mbit = forms.to_int(bandbreite_up_mbit)
-    leitung.sprachkanaele = forms.to_int(sprachkanaele)
-    leitung.rufnummernblock = forms.to_str(rufnummernblock)
+    leitung.tk = mit_tk
+    leitung.sprachkanaele = forms.to_int(sprachkanaele) if mit_tk else None
+    leitung.rufnummern = rufnummern
     leitung.feste_ip = mit_fester_ip
-    leitung.ip_art = ip_art_enum
-    leitung.ip_adresse = adresse
+    leitung.ip_adressen = ip_adressen
     leitung.nat = mit_nat
     leitung.ip_lan_netz = lan_netz
     leitung.router_typ = forms.to_str(router_typ)
     leitung.sla = forms.to_str(sla)
+    leitung.uebergabe_geraet = forms.to_str(uebergabe_geraet)
+    leitung.uebergabe_port = forms.to_str(uebergabe_port)
+    leitung.uebergabe_medium = forms.to_enum(UebergabeMedium, uebergabe_medium)
     leitung.vertragsnummer = forms.to_str(vertragsnummer)
     leitung.kosten_monatlich = forms.to_decimal(kosten_monatlich)
     leitung.kosten_einmalig = forms.to_decimal(kosten_einmalig)

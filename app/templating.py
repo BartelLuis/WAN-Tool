@@ -29,6 +29,8 @@ templates.env.globals.update(
     Leitungsart=models.Leitungsart,
     Technologie=models.Technologie,
     IpArt=models.IpArt,
+    RufnummernArt=models.RufnummernArt,
+    UebergabeMedium=models.UebergabeMedium,
     LeitungStatus=models.LeitungStatus,
     AnfrageStatus=models.AnfrageStatus,
     AngebotStatus=models.AngebotStatus,

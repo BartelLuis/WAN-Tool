@@ -8,16 +8,36 @@ from __future__ import annotations
 
 import logging
 
-from sqlalchemy import MetaData, column, func, insert, inspect, select, table, text, update
+from sqlalchemy import (
+    Connection,
+    MetaData,
+    column,
+    func,
+    insert,
+    inspect,
+    or_,
+    select,
+    table,
+    text,
+    update,
+)
 from sqlalchemy.orm import Session
 from sqlalchemy.schema import CreateColumn, CreateTable
 
 from app.database import SessionLocal, engine
-from app.models import Angebot, Leitung, Provider
+from app.models import Angebot, IpAdresse, IpArt, Leitung, Leitungsart, Provider
 
 logger = logging.getLogger("wantool")
 
-ENTFALLENE_LEITUNGSSPALTEN = ("bezeichnung", "circuit_id", "anschlusskennung", "ip_transfernetz")
+ENTFALLENE_LEITUNGSSPALTEN = (
+    "bezeichnung",
+    "circuit_id",
+    "anschlusskennung",
+    "ip_transfernetz",
+    "rufnummernblock",
+    "ip_art",
+    "ip_adresse",
+)
 PROVIDER_STAMMDATEN = (
     "kundennummer",
     "ansprechpartner",
@@ -37,7 +57,10 @@ def leitungen_umstellen() -> None:
     """Ergaenzt die neuen Leitungsfelder und entfernt die entfallenen samt ihrer Werte.
 
     Das LAN-Netz wird nur noch bei NAT gepflegt; bisherige Eintraege werden deshalb beim
-    Einfuehren des NAT-Kennzeichens verworfen.
+    Einfuehren des NAT-Kennzeichens verworfen. Der TK-Anteil wird bei TK-Leitungen und
+    Leitungen mit Sprachkanaelen gesetzt, damit diese Angaben sichtbar bleiben. Eine
+    bisherige feste IP wird in die Tabelle der IP-Adressen uebernommen, der bisherige
+    Rufnummernblock (Freitext) entfaellt.
     """
     tabelle = Leitung.__table__
     vorhanden = {s["name"] for s in inspect(engine).get_columns(tabelle.name)}
@@ -49,8 +72,17 @@ def leitungen_umstellen() -> None:
         for spalte in neu:
             ddl = CreateColumn(spalte).compile(dialect=engine.dialect)
             verbindung.execute(text(f"ALTER TABLE {tabelle.name} ADD COLUMN {ddl}"))
-        if any(s.name == "nat" for s in neu):
+        namen = {s.name for s in neu}
+        if "nat" in namen:
             verbindung.execute(update(tabelle).values(ip_lan_netz=None))
+        if "tk" in namen:
+            verbindung.execute(
+                update(tabelle)
+                .where(or_(tabelle.c.art == Leitungsart.TK, tabelle.c.sprachkanaele.is_not(None)))
+                .values(tk=True)
+            )
+        if "ip_adresse" in entfallen:
+            _feste_ip_uebernehmen(verbindung)
         for name in entfallen:
             verbindung.execute(text(f"ALTER TABLE {tabelle.name} DROP COLUMN {_bezeichner(name)}"))
     logger.info(
@@ -58,6 +90,30 @@ def leitungen_umstellen() -> None:
         ", ".join(s.name for s in neu) or "-",
         ", ".join(entfallen) or "-",
     )
+
+
+def _feste_ip_uebernehmen(verbindung: Connection) -> None:
+    """Uebernimmt die bisherige einzelne feste IP als erste Zeile der Adresstabelle."""
+    alt = table("leitungen", column("id"), column("ip_art"), column("ip_adresse"))
+    zeilen = verbindung.execute(select(*alt.c).where(alt.c.ip_adresse.is_not(None))).all()
+    if not zeilen:
+        return
+    adressen = []
+    for zeile in zeilen:
+        # Enum-Spalten enthalten den Namen des Eintrags (EINZEL bzw. NETZ).
+        art = IpArt.__members__.get(zeile.ip_art or "")
+        if art is None:
+            einzeln = zeile.ip_adresse.endswith(("/32", "/128"))
+            art = IpArt.EINZEL if einzeln else IpArt.NETZ
+        adressen.append(
+            {"leitung_id": zeile.id, "reihenfolge": 0, "art": art, "adresse": zeile.ip_adresse}
+        )
+    verbindung.execute(insert(IpAdresse.__table__), adressen)
+    leitungen = Leitung.__table__
+    verbindung.execute(
+        update(leitungen).where(leitungen.c.id.in_([z.id for z in zeilen])).values(feste_ip=True)
+    )
+    logger.info("%s feste IP-Adresse(n) in die Adresstabelle uebernommen.", len(zeilen))
 
 
 def provider_global_machen() -> None:

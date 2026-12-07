@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import pytest
 from sqlalchemy import inspect, text
 
 from app.database import engine
@@ -607,7 +608,8 @@ def test_fehlanmeldung_wird_protokolliert(client, db):
 # ----------------------------------------------------- Fachlicher Ablauf
 
 
-def test_beauftragung_legt_leitung_im_richtigen_mandanten_an(client, db):
+@pytest.mark.parametrize("art", [Leitungsart.WAN, Leitungsart.TK])
+def test_beauftragung_legt_leitung_im_richtigen_mandanten_an(client, db, art):
     _, gemeinde, _ = _grunddaten(db)
     benutzer_anlegen(db, "sachbearbeiter", gemeinde)
     # Provider sind global und werden von Administratoren gepflegt.
@@ -622,7 +624,7 @@ def test_beauftragung_legt_leitung_im_richtigen_mandanten_an(client, db):
         {
             "mandant_id": str(gemeinde.id),
             "titel": "WAN Rathaus",
-            "art": Leitungsart.WAN.value,
+            "art": art.value,
             "status": "Entwurf",
         },
     )
@@ -653,6 +655,8 @@ def test_beauftragung_legt_leitung_im_richtigen_mandanten_an(client, db):
     assert leitung.mandant_id == gemeinde.id
     assert leitung.provider_id == provider.id
     assert str(leitung.kosten_monatlich) == "750.00"
+    # Bei TK-Anfragen ist der TK-Anteil der neuen Leitung gleich sichtbar.
+    assert leitung.tk is (art == Leitungsart.TK)
 
 
 def test_csv_export_enthaelt_nur_eigene_leitungen(client, db):

@@ -41,9 +41,16 @@
       <table class="table table-sm mb-0">
         {{ zeile("TK-bevorrechtigt", "ja" if l.tk_bevorrechtigt else "nein") }}
         {{ zeile("Bandbreite", l.bandbreite_text) }}
-        {{ zeile("Sprachkanaele", l.sprachkanaele) }}
-        {{ zeile("Rufnummernblock", l.rufnummernblock) }}
-        {{ zeile("Feste IP", l.feste_ip_text) }}
+        <tr>
+          <th class="w-50 fw-normal text-muted">Feste IP</th>
+          <td>
+            {% for e in l.ip_adressen if l.feste_ip %}
+            <div>{{ e.anzeige }}{% if e.bemerkung %} <span class="text-muted">({{ e.bemerkung }})</span>{% endif %}</div>
+            {% else %}
+            {{ "ja" if l.feste_ip else "nein" }}
+            {% endfor %}
+          </td>
+        </tr>
         {{ zeile("NAT", ("ja, LAN-Netz " ~ l.ip_lan_netz if l.ip_lan_netz else "ja") if l.nat else "nein") }}
         {{ zeile("Router / Endgeraet", l.router_typ) }}
         {{ zeile("SLA", l.sla) }}
@@ -64,6 +71,38 @@
       </table>
     </div>
   </div>
+  <div class="col-lg-4">
+    <div class="card shadow-sm h-100">
+      <div class="card-header">Uebergabe</div>
+      <table class="table table-sm mb-0">
+        {{ zeile("Geraet", l.uebergabe_geraet) }}
+        {{ zeile("Port", l.uebergabe_port) }}
+        {{ zeile("Medium", l.uebergabe_medium.value if l.uebergabe_medium else None) }}
+      </table>
+    </div>
+  </div>
+  {% if l.tk %}
+  <div class="col-lg-8">
+    <div class="card shadow-sm h-100">
+      <div class="card-header">TK</div>
+      <table class="table table-sm mb-0">
+        {{ zeile("Sprachkanaele", l.sprachkanaele) }}
+      </table>
+      <table class="table table-sm mb-0">
+        <thead>
+          <tr><th class="fw-normal text-muted">Typ</th><th class="fw-normal text-muted">Rufnummer</th><th class="fw-normal text-muted">Bemerkung</th></tr>
+        </thead>
+        <tbody>
+          {% for r in l.rufnummern %}
+          <tr><td>{{ r.art.value }}</td><td>{{ r.anzeige }}</td><td>{{ r.bemerkung or "-" }}</td></tr>
+          {% else %}
+          <tr><td colspan="3" class="text-muted">Keine Rufnummern erfasst.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% endif %}
 </div>
 
 {% if l.notizen %}

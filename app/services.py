@@ -13,6 +13,7 @@ from app.models import (
     Angebotsanfrage,
     AngebotStatus,
     Leitung,
+    Leitungsart,
     LeitungStatus,
 )
 
@@ -30,12 +31,16 @@ CSV_SPALTEN = [
     "Standort B",
     "Down (Mbit/s)",
     "Up (Mbit/s)",
-    "Sprachkanaele",
-    "Rufnummernblock",
     "Feste IP",
-    "IP-Adresse / Netz",
+    "IP-Adressen / Netze",
     "NAT",
     "LAN-Netz",
+    "TK",
+    "Sprachkanaele",
+    "Rufnummern",
+    "Uebergabe Geraet",
+    "Uebergabe Port",
+    "Uebergabe Medium",
     "SLA",
     "Vertragsnummer",
     "Kosten monatlich",
@@ -70,12 +75,16 @@ def leitungen_csv(leitungen: Iterable[Leitung]) -> str:
                 leitung.standort_b.auswahlname if leitung.standort_b else "",
                 leitung.bandbreite_down_mbit or "",
                 leitung.bandbreite_up_mbit or "",
-                leitung.sprachkanaele or "",
-                leitung.rufnummernblock or "",
-                leitung.ip_art.value if leitung.feste_ip and leitung.ip_art else "nein",
-                leitung.ip_adresse or "",
+                _ja_nein(leitung.feste_ip),
+                ", ".join(e.anzeige for e in leitung.ip_adressen),
                 _ja_nein(leitung.nat),
                 leitung.ip_lan_netz or "",
+                _ja_nein(leitung.tk),
+                leitung.sprachkanaele or "",
+                leitung.rufnummern_text,
+                leitung.uebergabe_geraet or "",
+                leitung.uebergabe_port or "",
+                leitung.uebergabe_medium.value if leitung.uebergabe_medium else "",
                 leitung.sla or "",
                 leitung.vertragsnummer or "",
                 leitung.kosten_monatlich or "",
@@ -142,6 +151,7 @@ def angebot_beauftragen(db: Session, angebot: Angebot) -> Leitung:
     angebot.status = AngebotStatus.BEAUFTRAGT
     anfrage.status = AnfrageStatus.BEAUFTRAGT
 
+    sprachkanaele = angebot.sprachkanaele or anfrage.wunsch_sprachkanaele
     leitung = Leitung(
         mandant_id=anfrage.mandant_id,
         art=anfrage.art,
@@ -152,7 +162,9 @@ def angebot_beauftragen(db: Session, angebot: Angebot) -> Leitung:
         standort_b_id=anfrage.standort_b_id,
         bandbreite_down_mbit=angebot.bandbreite_down_mbit or anfrage.wunsch_down_mbit,
         bandbreite_up_mbit=angebot.bandbreite_up_mbit or anfrage.wunsch_up_mbit,
-        sprachkanaele=angebot.sprachkanaele or anfrage.wunsch_sprachkanaele,
+        # Sprachkanaele werden nur mit TK-Anteil angezeigt und gepflegt.
+        tk=anfrage.art == Leitungsart.TK or sprachkanaele is not None,
+        sprachkanaele=sprachkanaele,
         kosten_monatlich=angebot.kosten_monatlich,
         kosten_einmalig=angebot.kosten_einmalig,
         kuendigungsfrist_monate=3,

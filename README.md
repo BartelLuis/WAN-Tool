@@ -60,18 +60,27 @@ erfasst:
 | --- | --- |
 | Provider-Kennung | Kennung der Leitung beim Provider, z.B. Auftrags- oder Leitungsnummer |
 | TK-bevorrechtigt | Leitung ist bevorrechtigt (TK-Vorrang) |
-| Feste IP | `Einzel-IP` oder `IP-Netz` mit Adresse in CIDR-Schreibweise (`203.0.113.10/32`, `203.0.113.8/29`) |
+| Feste IP | Tabelle mit beliebig vielen Zeilen, je `Einzel-IP` oder `IP-Netz` in CIDR-Schreibweise (`203.0.113.10/32`, `203.0.113.8/29`) und Bemerkung |
 | NAT | mit LAN-Netz in CIDR-Schreibweise (`192.168.10.0/24`) |
+| TK-Anteil | blendet Sprachkanaele und Rufnummern ein; unabhaengig von der Art (WAN/TK) |
+| Rufnummern | Tabelle, je Zeile `Einzelrufnummer` (Vorwahl, Rufnummer) oder `Rufnummernblock` (Vorwahl, Stammnummer, Durchwahl von/bis), jeweils mit Bemerkung |
+| Uebergabe | Geraet, Port und Medium (Kupfer, LWL Single-/Multimode, Koax, Funk, Sonstige) am Uebergabepunkt des Providers |
 
 Eine Einzel-IP ohne Praefix wird als `/32` (IPv6 `/128`) gespeichert; ein IP-Netz mit
 gesetzten Hostbits (z.B. `203.0.113.9/29`) wird mit Hinweis auf das gemeinte Netz abgelehnt.
-Wird *Feste IP* bzw. *NAT* abgewaehlt, entfallen die zugehoerigen Angaben.
+Rufnummern werden ohne Leerzeichen gespeichert und bestehen nur aus Ziffern (die Vorwahl darf
+mit `+` beginnen); bei einem Block muss *Durchwahl von* hoechstens *Durchwahl bis* sein.
+Leere Tabellenzeilen werden ignoriert. Wird *Feste IP*, *NAT* bzw. *TK-Anteil* abgewaehlt,
+entfallen die zugehoerigen Angaben. Die Suche in der Leitungsliste findet auch IP-Adressen und
+Rufnummern (mit oder ohne Leerzeichen, ueber Vorwahl und Rufnummer hinweg).
 
-Beim Start werden Bestandsdatenbanken angepasst: Bezeichnung, Circuit-ID, Anschlusskennung und
-Transfernetz entfallen samt Inhalt, bisherige LAN-Netze werden verworfen. Gleichnamige Provider
-verschiedener Mandanten (ohne Beachtung der Gross-/Kleinschreibung) werden zum aeltesten
-Eintrag zusammengefuehrt; leere Stammdaten werden aus den Dubletten ergaenzt, Leitungen und
-Angebote umgehaengt.
+Beim Start werden Bestandsdatenbanken angepasst: Bezeichnung, Circuit-ID, Anschlusskennung,
+Transfernetz und der bisherige Rufnummernblock (Freitext) entfallen samt Inhalt, bisherige
+LAN-Netze werden verworfen. Eine bisherige einzelne feste IP wird als erste Zeile der
+IP-Tabelle uebernommen. Der TK-Anteil wird bei TK-Leitungen und Leitungen mit Sprachkanaelen
+gesetzt. Gleichnamige Provider verschiedener Mandanten (ohne Beachtung der
+Gross-/Kleinschreibung) werden zum aeltesten Eintrag zusammengefuehrt; leere Stammdaten werden
+aus den Dubletten ergaenzt, Leitungen und Angebote umgehaengt.
 
 **Durchsetzung:** Die Einschraenkung erfolgt serverseitig in jeder Abfrage, nicht in der
 Oberflaeche. Zugriffe auf fremde Datensaetze liefern bewusst `404` statt `403`, damit die

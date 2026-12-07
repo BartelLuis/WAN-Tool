@@ -2,6 +2,72 @@
 {% set l = leitung %}
 {% block ueberschrift %}{{ "Leitung bearbeiten" if l else "Neue Leitung" }}{% endblock %}
 
+{% macro entfernen() %}
+  <td class="text-end">
+    <button type="button" class="btn btn-sm btn-outline-danger" data-zeile-entfernen
+            title="Zeile entfernen" aria-label="Zeile entfernen">&times;</button>
+  </td>
+{% endmacro %}
+
+{% macro ip_zeile(e=None) %}
+<tr>
+  <td>
+    <select class="form-select form-select-sm" name="ip_art" aria-label="Typ">
+      {% for a in IpArt %}
+      <option value="{{ a.value }}" {{ 'selected' if e and e.art == a }}>{{ a.value }}</option>
+      {% endfor %}
+    </select>
+  </td>
+  <td>
+    <input class="form-control form-control-sm" name="ip_adresse" maxlength="50"
+           aria-label="Adresse / Netz (CIDR)" placeholder="z.B. 203.0.113.10/32 oder 203.0.113.8/29"
+           value="{{ e.adresse if e else '' }}">
+  </td>
+  <td>
+    <input class="form-control form-control-sm" name="ip_bemerkung" maxlength="160"
+           aria-label="Bemerkung" value="{{ e.bemerkung or '' if e else '' }}">
+  </td>
+  {{ entfernen() }}
+</tr>
+{% endmacro %}
+
+{% macro rufnummer_zeile(r=None) %}
+{% set block = r and r.art == RufnummernArt.BLOCK %}
+<tr>
+  <td>
+    <select class="form-select form-select-sm" name="rn_art" aria-label="Typ"
+            data-zeilentyp="{{ RufnummernArt.BLOCK.value }}">
+      {% for a in RufnummernArt %}
+      <option value="{{ a.value }}" {{ 'selected' if r and r.art == a }}>{{ a.value }}</option>
+      {% endfor %}
+    </select>
+  </td>
+  <td>
+    <input class="form-control form-control-sm" name="rn_vorwahl" maxlength="10" inputmode="tel"
+           aria-label="Vorwahl" placeholder="04101" value="{{ r.vorwahl or '' if r else '' }}">
+  </td>
+  <td>
+    <input class="form-control form-control-sm" name="rn_nummer" maxlength="20" inputmode="tel"
+           aria-label="Rufnummer / Stammnummer" value="{{ r.rufnummer if r else '' }}">
+  </td>
+  <td>
+    <input class="form-control form-control-sm" name="rn_von" maxlength="6" inputmode="numeric"
+           aria-label="Durchwahl von" placeholder="0" data-nur-zeilentyp
+           value="{{ r.durchwahl_von or '' if r else '' }}" {{ '' if block else 'hidden' }}>
+  </td>
+  <td>
+    <input class="form-control form-control-sm" name="rn_bis" maxlength="6" inputmode="numeric"
+           aria-label="Durchwahl bis" placeholder="99" data-nur-zeilentyp
+           value="{{ r.durchwahl_bis or '' if r else '' }}" {{ '' if block else 'hidden' }}>
+  </td>
+  <td>
+    <input class="form-control form-control-sm" name="rn_bemerkung" maxlength="160"
+           aria-label="Bemerkung" value="{{ r.bemerkung or '' if r else '' }}">
+  </td>
+  {{ entfernen() }}
+</tr>
+{% endmacro %}
+
 {% block inhalt %}
 <form method="post" action="/leitungen/speichern" class="card shadow-sm">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -95,36 +161,42 @@
         <input class="form-control" id="up" type="number" min="0" name="bandbreite_up_mbit"
                value="{{ l.bandbreite_up_mbit if l and l.bandbreite_up_mbit is not none else '' }}">
       </div>
-      <div class="col-md-2">
-        <label class="form-label" for="kanaele">Sprachkanaele</label>
-        <input class="form-control" id="kanaele" type="number" min="0" name="sprachkanaele"
-               value="{{ l.sprachkanaele if l and l.sprachkanaele is not none else '' }}">
+      <div class="col-md-4">
+        <label class="form-label" for="router">Router / Endgeraet</label>
+        <input class="form-control" id="router" name="router_typ" maxlength="120"
+               value="{{ l.router_typ or '' if l else '' }}">
       </div>
-      <div class="col-md-6">
-        <label class="form-label" for="rufnr">Rufnummernblock</label>
-        <input class="form-control" id="rufnr" name="rufnummernblock" maxlength="160"
-               value="{{ l.rufnummernblock or '' if l else '' }}">
+      <div class="col-md-4">
+        <label class="form-label" for="sla">SLA</label>
+        <input class="form-control" id="sla" name="sla" maxlength="120"
+               value="{{ l.sla or '' if l else '' }}">
       </div>
-      <div class="col-md-2 d-flex align-items-end">
-        <div class="form-check form-switch mb-2">
+      <div class="col-12">
+        <div class="form-check form-switch">
           <input class="form-check-input" type="checkbox" role="switch" id="feste-ip"
                  name="feste_ip" value="1" {{ 'checked' if l and l.feste_ip }}>
           <label class="form-check-label" for="feste-ip">Feste IP</label>
         </div>
       </div>
-      <div class="col-md-2" data-abhaengig-von="feste-ip">
-        <label class="form-label" for="ip-art">Typ</label>
-        <select class="form-select" id="ip-art" name="ip_art">
-          {% for a in IpArt %}
-          <option value="{{ a.value }}" {{ 'selected' if l and l.ip_art == a }}>{{ a.value }}</option>
-          {% endfor %}
-        </select>
-      </div>
-      <div class="col-md-3" data-abhaengig-von="feste-ip">
-        <label class="form-label" for="ip-adresse">IP-Adresse / Netz (CIDR)</label>
-        <input class="form-control" id="ip-adresse" name="ip_adresse" maxlength="50"
-               placeholder="z.B. 203.0.113.10/32 oder 203.0.113.8/29"
-               value="{{ l.ip_adresse or '' if l else '' }}">
+      <div class="col-12" data-abhaengig-von="feste-ip">
+        <div class="table-responsive">
+          <table class="table table-sm align-middle mb-2" id="tabelle-ip">
+            <thead>
+              <tr>
+                <th class="w-25">Typ</th><th>Adresse / Netz (CIDR)</th><th>Bemerkung</th><th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for e in (l.ip_adressen if l and l.ip_adressen else [none]) %}
+              {{ ip_zeile(e) }}
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        <template id="vorlage-ip">{{ ip_zeile() }}</template>
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-zeile-hinzufuegen="ip">
+          + IP-Adresse / Netz
+        </button>
       </div>
       <div class="col-md-2 d-flex align-items-end">
         <div class="form-check form-switch mb-2">
@@ -133,21 +205,71 @@
           <label class="form-check-label" for="nat">NAT</label>
         </div>
       </div>
-      <div class="col-md-3" data-abhaengig-von="nat">
+      <div class="col-md-4" data-abhaengig-von="nat">
         <label class="form-label" for="lan">LAN-Netz (CIDR)</label>
         <input class="form-control" id="lan" name="ip_lan_netz" maxlength="120"
                placeholder="z.B. 192.168.10.0/24"
                value="{{ l.ip_lan_netz or '' if l else '' }}">
       </div>
-      <div class="col-md-6">
-        <label class="form-label" for="router">Router / Endgeraet</label>
-        <input class="form-control" id="router" name="router_typ" maxlength="120"
-               value="{{ l.router_typ or '' if l else '' }}">
+    </div>
+
+    <div class="d-flex align-items-center gap-3 mb-2">
+      <h2 class="h6 text-uppercase text-muted mb-0">TK</h2>
+      <div class="form-check form-switch mb-0">
+        <input class="form-check-input" type="checkbox" role="switch" id="tk"
+               name="tk" value="1" {{ 'checked' if l and l.tk }}>
+        <label class="form-check-label" for="tk">TK-Anteil</label>
       </div>
-      <div class="col-md-6">
-        <label class="form-label" for="sla">SLA</label>
-        <input class="form-control" id="sla" name="sla" maxlength="120"
-               value="{{ l.sla or '' if l else '' }}">
+    </div>
+    <div class="row g-3 mb-4" data-abhaengig-von="tk">
+      <div class="col-md-2">
+        <label class="form-label" for="kanaele">Sprachkanaele</label>
+        <input class="form-control" id="kanaele" type="number" min="0" name="sprachkanaele"
+               value="{{ l.sprachkanaele if l and l.sprachkanaele is not none else '' }}">
+      </div>
+      <div class="col-12">
+        <div class="table-responsive">
+          <table class="table table-sm align-middle mb-2" id="tabelle-rufnummern">
+            <thead>
+              <tr>
+                <th>Typ</th><th>Vorwahl</th><th>Rufnummer / Stammnummer</th>
+                <th>Durchwahl von</th><th>Durchwahl bis</th><th>Bemerkung</th><th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for r in (l.rufnummern if l and l.rufnummern else [none]) %}
+              {{ rufnummer_zeile(r) }}
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        <template id="vorlage-rufnummern">{{ rufnummer_zeile() }}</template>
+        <button type="button" class="btn btn-sm btn-outline-secondary"
+                data-zeile-hinzufuegen="rufnummern">+ Rufnummer</button>
+      </div>
+    </div>
+
+    <h2 class="h6 text-uppercase text-muted">Uebergabe</h2>
+    <div class="row g-3 mb-4">
+      <div class="col-md-5">
+        <label class="form-label" for="ue-geraet">Geraet</label>
+        <input class="form-control" id="ue-geraet" name="uebergabe_geraet" maxlength="120"
+               placeholder="z.B. Provider-Router, ONT, NTBA"
+               value="{{ l.uebergabe_geraet or '' if l else '' }}">
+      </div>
+      <div class="col-md-3">
+        <label class="form-label" for="ue-port">Port</label>
+        <input class="form-control" id="ue-port" name="uebergabe_port" maxlength="60"
+               value="{{ l.uebergabe_port or '' if l else '' }}">
+      </div>
+      <div class="col-md-4">
+        <label class="form-label" for="ue-medium">Medium</label>
+        <select class="form-select" id="ue-medium" name="uebergabe_medium">
+          <option value="">-</option>
+          {% for m in UebergabeMedium %}
+          <option value="{{ m.value }}" {{ 'selected' if l and l.uebergabe_medium == m }}>{{ m.value }}</option>
+          {% endfor %}
+        </select>
       </div>
     </div>
 
