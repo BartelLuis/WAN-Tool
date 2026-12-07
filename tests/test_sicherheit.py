@@ -679,11 +679,14 @@ def test_doppelter_name_je_mandant_erlaubt(client, db):
 
     assert db.query(Standort).filter_by(name="Rathaus").count() == 2
 
-    # Innerhalb eines Mandanten bleibt der Name eindeutig.
+    # Innerhalb eines Mandanten bleibt der Name eindeutig (eigene Anschrift, eigenes Kuerzel).
     antwort = absenden(
-        client, "/standorte/speichern", {"mandant_id": str(gemeinde.id), "name": "Rathaus"}
+        client,
+        "/standorte/speichern",
+        {"mandant_id": str(gemeinde.id), "name": "Rathaus", "strasse": "Markt", "hausnummer": "1"},
     )
     assert antwort.status_code == 409
+    assert "Namen" in antwort.text
 
 
 def test_abmelden_beendet_die_sitzung(client, db):

@@ -11,14 +11,17 @@
   <div class="table-responsive">
     <table class="table table-hover tabelle-kompakt mb-0">
       <thead>
-        <tr><th>Name</th><th>Mandant</th><th>Kurz</th><th>Anschrift</th><th>Ansprechpartner</th><th></th></tr>
+        <tr><th>Kuerzel</th><th>Name</th><th>Mandant</th><th>Anschrift</th><th>Ansprechpartner</th><th></th></tr>
       </thead>
       <tbody>
       {% for s in standorte %}
         <tr>
+          <td>
+            {% if s.kurzzeichen %}<code>{{ s.kurzzeichen }}</code>
+            {% else %}<span class="badge text-bg-warning" title="Ein anderer Standort hat dieselbe Anschrift.">fehlt</span>{% endif %}
+          </td>
           <td>{{ s.name }}</td>
           <td><span class="badge text-bg-{{ status_farbe(s.mandant.art) }}">{{ s.mandant.name }}</span></td>
-          <td>{{ s.kurzzeichen or "-" }}</td>
           <td>{{ s.anschrift or "-" }}</td>
           <td>{{ s.ansprechpartner or "-" }}{% if s.telefon %} ({{ s.telefon }}){% endif %}</td>
           <td class="text-end text-nowrap">

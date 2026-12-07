@@ -13,7 +13,7 @@ from app.deps import (
     darf_bearbeiten,
     hole_bearbeitbar,
 )
-from app.models import Standort
+from app.models import Mandant, Standort
 from app.security import protokolliere
 from app.templating import templates
 
@@ -60,8 +60,8 @@ def speichern(
     standort_id: str = Form(""),
     mandant_id: str = Form(...),
     name: str = Form(...),
-    kurzzeichen: str = Form(""),
     strasse: str = Form(""),
+    hausnummer: str = Form(""),
     plz: str = Form(""),
     ort: str = Form(""),
     land: str = Form("Deutschland"),
@@ -70,22 +70,38 @@ def speichern(
     notizen: str = Form(""),
 ):
     ziel_mandant = forms.to_int(mandant_id)
-    if ziel_mandant is None or not darf_bearbeiten(db, bearbeiter, ziel_mandant):
+    mandant = db.get(Mandant, ziel_mandant) if ziel_mandant is not None else None
+    if mandant is None or not darf_bearbeiten(db, bearbeiter, mandant.id):
         raise HTTPException(status_code=403, detail="Unzulaessiger Mandant.")
 
     sid = forms.to_int(standort_id)
     standort = hole_bearbeitbar(db, Standort, sid, bearbeiter) if sid else Standort()
 
-    standort.mandant_id = ziel_mandant
+    standort.mandant = mandant
     standort.name = name.strip()
-    standort.kurzzeichen = forms.to_str(kurzzeichen)
     standort.strasse = forms.to_str(strasse)
+    standort.hausnummer = forms.to_str(hausnummer)
     standort.plz = forms.to_str(plz)
     standort.ort = forms.to_str(ort)
     standort.land = forms.to_str(land) or "Deutschland"
     standort.ansprechpartner = forms.to_str(ansprechpartner)
     standort.telefon = forms.to_str(telefon)
     standort.notizen = forms.to_str(notizen)
+
+    kuerzel = standort.kuerzel_berechnen()
+    with db.no_autoflush:
+        belegt = db.scalar(
+            select(Standort).where(Standort.kurzzeichen == kuerzel, Standort.id != standort.id)
+        )
+    if belegt is not None:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f'Das Kuerzel {kuerzel} ist bereits an den Standort "{belegt.name}" vergeben. '
+                "Jeder Standort braucht eine eigene Anschrift (Ort, Strasse, Hausnummer)."
+            ),
+        )
+    standort.kurzzeichen = kuerzel
 
     db.add(standort)
     db.flush()

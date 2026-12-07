@@ -23,6 +23,28 @@ Mandanten. Mandanten bilden die Organisationsstruktur ab:
 
 Mandanten koennen einander untergeordnet werden (z.B. Gemeinden unter einem Kreis).
 
+### Nummern und Kuerzel
+
+Jeder Mandant hat neben dem Kennzeichen (z.B. `ST-MS`) eine eindeutige dreistellige Nummer
+(z.B. `110` fuer die Stadt Musterstadt). Daraus erhaelt jeder Standort automatisch ein
+Kuerzel nach dem Schema `NNNOOOSSSHHH`:
+
+| Teil | Bedeutung | Beispiel |
+| --- | --- | --- |
+| `NNN` | Nummer des Mandanten | `110` |
+| `OOO` | erste drei Zeichen des Orts | `MUS` (Musterstadt) |
+| `SSS` | erste drei Zeichen der Strasse | `HAU` (Hauptstrasse) |
+| `HHH` | Hausnummer, dreistellig | `012` (12), `12A` (12a) |
+
+Umlaute werden ausgeschrieben (Ueberlingen = `UEB`), fehlende Zeichen mit `X` aufgefuellt. Das
+Kuerzel ist nicht editierbar, folgt Aenderungen der Anschrift und der Mandantennummer und
+muss eindeutig sein: ergibt sich ein bereits vergebenes Kuerzel (gleiche Anschrift, aber auch
+z.B. Hauptstrasse 12 und Hauptweg 12), wird das Speichern abgelehnt.
+
+Bestandsdatenbanken werden beim Start umgestellt: Mandanten erhalten die naechsten freien
+Nummern, Hausnummern werden von der Strasse getrennt und alle Kuerzel neu gebildet. Standorte
+mit doppelter Anschrift behalten dabei kein Kuerzel und werden im Protokoll genannt.
+
 **Durchsetzung:** Die Einschraenkung erfolgt serverseitig in jeder Abfrage, nicht in der
 Oberflaeche. Zugriffe auf fremde Datensaetze liefern bewusst `404` statt `403`, damit die
 Existenz fremder Daten nicht erkennbar wird. Auch Verknuepfungen werden geprueft: eine
@@ -109,7 +131,8 @@ Administratorkonto. Das Passwort muss bei der ersten Anmeldung geaendert werden.
 ### Ersteinrichtung in der Oberflaeche
 
 1. Anmelden, Passwort aendern.
-2. **Mandanten** anlegen (Aemter, Gemeinden, Staedte; bei Bedarf einem Kreis unterstellen).
+2. **Mandanten** anlegen (Aemter, Gemeinden, Staedte; bei Bedarf einem Kreis unterstellen)
+   und ihre Nummern festlegen, bevor Standorte erfasst werden.
    Bestehende Mandanten und Konten lassen sich jeweils ueber **Bearbeiten** aendern.
 3. **Benutzer** anlegen. Das Startpasswort wird genau einmal angezeigt.
 4. Je Mandant Standorte und Provider pflegen, danach Leitungen und Angebotsanfragen.

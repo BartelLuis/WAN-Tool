@@ -23,6 +23,7 @@ class MandantOut(Basis):
     id: int
     name: str
     kennzeichen: str
+    nummer: int
     art: MandantArt
     uebergeordnet_id: int | None
     aktiv: bool
@@ -34,6 +35,7 @@ class StandortOut(Basis):
     name: str
     kurzzeichen: str | None
     strasse: str | None
+    hausnummer: str | None
     plz: str | None
     ort: str | None
     land: str
