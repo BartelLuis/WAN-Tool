@@ -12,7 +12,8 @@ from sqlalchemy.orm import Session
 from app import forms
 from app.database import get_db
 from app.deps import Administrator, Verwalter, auswahl_mandanten, sichtbare_mandanten
-from app.models import AuditEintrag, Benutzer, Mandant, MandantArt, Rolle
+from app.kuerzel import NUMMER_MAX, kuerzel_neu_vergeben, naechste_nummer
+from app.models import AuditEintrag, Benutzer, Mandant, MandantArt, Rolle, Standort
 from app.security import hash_passwort, protokolliere
 from app.templating import templates
 
@@ -43,13 +44,17 @@ def mandanten(request: Request, verwalter: Verwalter, db: Session = Depends(get_
 def _mandant_formular(request: Request, db: Session, mandant: Mandant | None) -> HTMLResponse:
     # Der Mandant selbst und seine Nachfahren scheiden als uebergeordneter Mandant aus.
     ausgeschlossen = mandant.nachfahren_ids() if mandant else set()
-    uebergeordnete = [
-        m for m in db.scalars(select(Mandant).order_by(Mandant.name)) if m.id not in ausgeschlossen
-    ]
+    alle = list(db.scalars(select(Mandant).order_by(Mandant.name)))
+    uebergeordnete = [m for m in alle if m.id not in ausgeschlossen]
+    vorschlag = None if mandant else naechste_nummer(m.nummer for m in alle)
     return templates.TemplateResponse(
         request,
         "verwaltung/mandant_formular.html",
-        {"mandant": mandant, "uebergeordnete": uebergeordnete},
+        {
+            "mandant": mandant,
+            "uebergeordnete": uebergeordnete,
+            "vorschlag": f"{vorschlag:03d}" if vorschlag else "",
+        },
     )
 
 
@@ -79,6 +84,7 @@ def mandant_speichern(
     mandant_id: str = Form(""),
     name: str = Form(...),
     kennzeichen: str = Form(...),
+    nummer: str = Form(""),
     art: str = Form(MandantArt.SONSTIGE.value),
     uebergeordnet_id: str = Form(""),
     aktiv: str = Form(""),
@@ -96,8 +102,26 @@ def mandant_speichern(
             detail="Der uebergeordnete Mandant darf nicht unterhalb dieses Mandanten liegen.",
         )
 
+    # Ohne Angabe (z.B. aus Skripten) bleibt die Nummer erhalten bzw. wird die naechste frei.
+    if forms.to_str(nummer) is None:
+        neue_nummer = mandant.nummer if mid else naechste_nummer(db.scalars(select(Mandant.nummer)))
+    else:
+        neue_nummer = forms.to_int(nummer)
+    if neue_nummer is None or not 1 <= neue_nummer <= NUMMER_MAX:
+        raise HTTPException(
+            status_code=400, detail=f"Die Nummer muss eine Zahl von 1 bis {NUMMER_MAX} sein."
+        )
+    belegt = db.scalar(select(Mandant).where(Mandant.nummer == neue_nummer, Mandant.id != mid))
+    if belegt is not None:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Die Nummer {neue_nummer:03d} ist bereits an {belegt.anzeigename} vergeben.",
+        )
+    nummer_geaendert = mid is not None and mandant.nummer != neue_nummer
+
     mandant.name = name.strip()
     mandant.kennzeichen = kennzeichen.strip().upper()
+    mandant.nummer = neue_nummer
     mandant.art = forms.to_enum(MandantArt, art, MandantArt.SONSTIGE)
     mandant.uebergeordnet_id = uebergeordnet
     mandant.aktiv = bool(aktiv)
@@ -105,6 +129,10 @@ def mandant_speichern(
 
     db.add(mandant)
     db.flush()
+    if nummer_geaendert:
+        kuerzel_neu_vergeben(
+            db, db.scalars(select(Standort).where(Standort.mandant_id == mandant.id)).all()
+        )
     protokolliere(
         db,
         request,

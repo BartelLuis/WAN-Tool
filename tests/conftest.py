@@ -12,6 +12,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+from sqlalchemy import select
 
 _tmp = Path(tempfile.mkdtemp(prefix="wantool-test-"))
 os.environ.setdefault("DATABASE_URL_OVERRIDE", f"sqlite:///{_tmp / 'test.db'}")
@@ -30,6 +31,7 @@ os.environ.setdefault("START_MANDANT_ART", "Kreis")
 from fastapi.testclient import TestClient  # noqa: E402
 
 from app.database import Base, SessionLocal, engine  # noqa: E402
+from app.kuerzel import naechste_nummer  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models import Benutzer, Mandant, MandantArt, Rolle  # noqa: E402
 from app.security import hash_passwort  # noqa: E402
@@ -71,10 +73,12 @@ def mandant_anlegen(
     kennzeichen: str,
     art: MandantArt = MandantArt.GEMEINDE,
     uebergeordnet: Mandant | None = None,
+    nummer: int | None = None,
 ) -> Mandant:
     mandant = Mandant(
         name=name,
         kennzeichen=kennzeichen,
+        nummer=nummer or naechste_nummer(db.scalars(select(Mandant.nummer))),
         art=art,
         uebergeordnet_id=uebergeordnet.id if uebergeordnet else None,
     )

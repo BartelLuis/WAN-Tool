@@ -7,7 +7,7 @@
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <input type="hidden" name="mandant_id" value="{{ m.id if m else '' }}">
   <div class="card-body row g-3">
-    <div class="col-md-5">
+    <div class="col-md-4">
       <label class="form-label" for="m-name">Name *</label>
       <input class="form-control" id="m-name" name="name" required maxlength="160"
              placeholder="z.B. Musterhausen" value="{{ m.name if m else '' }}">
@@ -20,10 +20,16 @@
         {% endfor %}
       </select>
     </div>
-    <div class="col-md-4">
+    <div class="col-md-3">
       <label class="form-label" for="m-kz">Kennzeichen *</label>
       <input class="form-control" id="m-kz" name="kennzeichen" required maxlength="20"
              placeholder="z.B. GEM-MH" value="{{ m.kennzeichen if m else '' }}">
+    </div>
+    <div class="col-md-2">
+      <label class="form-label" for="m-nr">Nummer *</label>
+      <input class="form-control font-monospace" id="m-nr" name="nummer" required
+             inputmode="numeric" pattern="[0-9]{1,3}" maxlength="3" placeholder="z.B. 110"
+             value="{{ m.nummer_text if m else vorschlag }}">
     </div>
     <div class="col-md-5">
       <label class="form-label" for="m-ueber">Uebergeordneter Mandant</label>
@@ -50,6 +56,8 @@
     <button class="btn btn-primary">Speichern</button>
     <a class="btn btn-outline-secondary" href="/verwaltung/mandanten">Abbrechen</a>
     <span class="text-muted small ms-2">
+      Die dreistellige Nummer bildet den Anfang aller Standortkuerzel des Mandanten; eine
+      Aenderung passt diese Kuerzel an.
       Ein Kreis als uebergeordneter Mandant ermoeglicht Benutzern mit der Option
       &bdquo;untergeordnete Mandanten sehen&ldquo; den lesenden Blick auf Gemeinden und Aemter.
       Ein gesperrter Mandant sperrt alle seine Konten; Administratoren sind davon nicht betroffen.

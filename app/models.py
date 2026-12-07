@@ -21,6 +21,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
+from app.kuerzel import standort_kuerzel
 
 
 class MandantArt(enum.StrEnum):
@@ -114,10 +115,13 @@ class Mandant(TimestampMixin, Base):
     """Organisatorische Einheit, z.B. Amt, Gemeinde, Stadt oder Kreis."""
 
     __tablename__ = "mandanten"
+    __table_args__ = (Index("uq_mandanten_nummer", "nummer", unique=True),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     name: Mapped[str] = mapped_column(String(160), unique=True)
     kennzeichen: Mapped[str] = mapped_column(String(20), unique=True)
+    # Numerisches Kuerzel (1-999), Anfang aller Standortkuerzel des Mandanten.
+    nummer: Mapped[int] = mapped_column(Integer)
     art: Mapped[MandantArt] = mapped_column(Enum(MandantArt), default=MandantArt.SONSTIGE)
     uebergeordnet_id: Mapped[int | None] = mapped_column(
         ForeignKey("mandanten.id", ondelete="RESTRICT")
@@ -134,6 +138,10 @@ class Mandant(TimestampMixin, Base):
     @property
     def anzeigename(self) -> str:
         return f"{self.art.value} {self.name}"
+
+    @property
+    def nummer_text(self) -> str:
+        return f"{self.nummer:03d}" if self.nummer is not None else ""
 
     def nachfahren_ids(self) -> set[int]:
         ids = {self.id}
@@ -216,7 +224,10 @@ class AuditEintrag(Base):
 
 class Standort(TimestampMixin, Base):
     __tablename__ = "standorte"
-    __table_args__ = (UniqueConstraint("mandant_id", "name", name="uq_standort_mandant_name"),)
+    __table_args__ = (
+        UniqueConstraint("mandant_id", "name", name="uq_standort_mandant_name"),
+        Index("uq_standorte_kurzzeichen", "kurzzeichen", unique=True),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     mandant_id: Mapped[int] = mapped_column(
@@ -225,8 +236,10 @@ class Standort(TimestampMixin, Base):
     mandant: Mapped[Mandant] = relationship()
 
     name: Mapped[str] = mapped_column(String(120))
+    # Wird immer aus Mandantennummer und Anschrift gebildet, siehe app.kuerzel.
     kurzzeichen: Mapped[str | None] = mapped_column(String(20))
     strasse: Mapped[str | None] = mapped_column(String(160))
+    hausnummer: Mapped[str | None] = mapped_column(String(10))
     plz: Mapped[str | None] = mapped_column(String(10))
     ort: Mapped[str | None] = mapped_column(String(120))
     land: Mapped[str] = mapped_column(String(60), default="Deutschland")
@@ -236,8 +249,15 @@ class Standort(TimestampMixin, Base):
 
     @property
     def anschrift(self) -> str:
-        teile = [self.strasse, " ".join(filter(None, [self.plz, self.ort])), self.land]
+        teile = [
+            " ".join(filter(None, [self.strasse, self.hausnummer])),
+            " ".join(filter(None, [self.plz, self.ort])),
+            self.land,
+        ]
         return ", ".join(t for t in teile if t)
+
+    def kuerzel_berechnen(self) -> str:
+        return standort_kuerzel(self.mandant.nummer, self.ort, self.strasse, self.hausnummer)
 
     def __str__(self) -> str:
         return self.name

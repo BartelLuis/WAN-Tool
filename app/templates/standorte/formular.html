@@ -21,20 +21,25 @@
              value="{{ s.name if s else '' }}">
     </div>
     <div class="col-md-3">
-      <label class="form-label" for="kurz">Kurzzeichen</label>
-      <input class="form-control" id="kurz" name="kurzzeichen" maxlength="20"
-             value="{{ s.kurzzeichen or '' if s else '' }}">
+      <label class="form-label" for="kurz">Kuerzel</label>
+      <input class="form-control font-monospace" id="kurz" readonly
+             placeholder="wird beim Speichern gebildet" value="{{ s.kurzzeichen or '' if s else '' }}">
     </div>
-    <div class="col-md-6">
-      <label class="form-label" for="strasse">Strasse / Nr.</label>
+    <div class="col-md-5">
+      <label class="form-label" for="strasse">Strasse</label>
       <input class="form-control" id="strasse" name="strasse" maxlength="160"
              value="{{ s.strasse or '' if s else '' }}">
+    </div>
+    <div class="col-md-2">
+      <label class="form-label" for="hausnummer">Hausnummer</label>
+      <input class="form-control" id="hausnummer" name="hausnummer" maxlength="10"
+             placeholder="z.B. 12a" value="{{ s.hausnummer or '' if s else '' }}">
     </div>
     <div class="col-md-2">
       <label class="form-label" for="plz">PLZ</label>
       <input class="form-control" id="plz" name="plz" maxlength="10" value="{{ s.plz or '' if s else '' }}">
     </div>
-    <div class="col-md-4">
+    <div class="col-md-3">
       <label class="form-label" for="ort">Ort</label>
       <input class="form-control" id="ort" name="ort" maxlength="120" value="{{ s.ort or '' if s else '' }}">
     </div>
@@ -58,9 +63,13 @@
       <textarea class="form-control" id="notizen" name="notizen" rows="3">{{ s.notizen or '' if s else '' }}</textarea>
     </div>
   </div>
-  <div class="card-footer d-flex gap-2">
+  <div class="card-footer d-flex flex-wrap align-items-center gap-2">
     <button class="btn btn-primary">Speichern</button>
     <a class="btn btn-outline-secondary" href="/standorte">Abbrechen</a>
+    <span class="text-muted small ms-2">
+      Das Kuerzel wird aus Mandantennummer, Ort, Strasse und Hausnummer gebildet
+      (z.B. 110MUSHAU012) und muss eindeutig sein.
+    </span>
   </div>
 </form>
 {% endblock %}

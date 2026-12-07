@@ -17,6 +17,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from app.config import settings
 from app.database import Base, SessionLocal, engine, get_db
 from app.deps import Angemeldet, beschraenke, sichtbare_mandanten
+from app.kuerzel import anschrift_teilen, kuerzel_neu_vergeben, naechste_nummer
 from app.middleware import AuthentifizierungsMiddleware, SicherheitsHeaderMiddleware
 from app.models import (
     AnfrageStatus,
@@ -49,6 +50,7 @@ def init_db(versuche: int = 30, pause: float = 2.0) -> None:
     else:
         raise RuntimeError("Datenbankverbindung konnte nicht aufgebaut werden.")
     administratoren_entkoppeln()
+    kuerzel_einfuehren()
 
 
 def administratoren_entkoppeln() -> None:
@@ -81,6 +83,68 @@ def administratoren_entkoppeln() -> None:
         logger.info("%s Administratorkonto(en) mandantenuebergreifend gesetzt.", ergebnis.rowcount)
 
 
+def kuerzel_einfuehren() -> None:
+    """Fuehrt Mandantennummern und Standortkuerzel in Bestandsdatenbanken ein.
+
+    Fehlende Spalten und Indizes werden ergaenzt, Mandanten ohne Nummer erhalten die
+    naechste freie, Hausnummern werden einmalig von der Strasse getrennt. Danach werden
+    alle Standortkuerzel nach dem aktuellen Schema gebildet.
+    """
+    pruefer = inspect(engine)
+    nummer_spalte = next(
+        (s for s in pruefer.get_columns("mandanten") if s["name"] == "nummer"), None
+    )
+    hausnummer_neu = all(s["name"] != "hausnummer" for s in pruefer.get_columns("standorte"))
+    with engine.begin() as verbindung:
+        if nummer_spalte is None:
+            verbindung.execute(text("ALTER TABLE mandanten ADD COLUMN nummer INTEGER"))
+        if hausnummer_neu:
+            verbindung.execute(text("ALTER TABLE standorte ADD COLUMN hausnummer VARCHAR(10)"))
+
+    with SessionLocal() as db:
+        vergeben = set(db.scalars(select(Mandant.nummer)))
+        ohne_nummer = db.scalars(
+            select(Mandant).where(Mandant.nummer.is_(None)).order_by(Mandant.id)
+        ).all()
+        for mandant in ohne_nummer:
+            nummer = naechste_nummer(vergeben)
+            if nummer is None:
+                raise RuntimeError("Es sind keine freien Mandantennummern mehr verfuegbar.")
+            mandant.nummer = nummer
+            vergeben.add(nummer)
+            logger.info("Mandant '%s' erhaelt die Nummer %s.", mandant.name, mandant.nummer_text)
+
+        standorte = db.scalars(select(Standort)).all()
+        if hausnummer_neu:
+            for standort in standorte:
+                if standort.strasse:
+                    standort.strasse, standort.hausnummer = anschrift_teilen(standort.strasse)
+        geaendert, ohne_kuerzel = kuerzel_neu_vergeben(db, standorte)
+        db.commit()
+        if geaendert:
+            logger.info("%s Standortkuerzel nach dem Schema NNNOOOSSSHHH gebildet.", geaendert)
+        for standort in ohne_kuerzel:
+            logger.warning(
+                "Standort '%s' (ID %s) hat kein Kuerzel: %s ist bereits vergeben. "
+                "Bitte die Anschrift ergaenzen.",
+                standort.name,
+                standort.id,
+                standort.kuerzel_berechnen(),
+            )
+
+    if engine.dialect.name == "mysql" and (nummer_spalte is None or nummer_spalte["nullable"]):
+        with engine.begin() as verbindung:
+            verbindung.execute(text("ALTER TABLE mandanten MODIFY nummer INTEGER NOT NULL"))
+
+    for tabelle, name in (
+        (Mandant.__table__, "uq_mandanten_nummer"),
+        (Standort.__table__, "uq_standorte_kurzzeichen"),
+    ):
+        if all(i["name"] != name for i in inspect(engine).get_indexes(tabelle.name)):
+            next(i for i in tabelle.indexes if i.name == name).create(engine)
+            logger.info("Eindeutiger Index %s angelegt.", name)
+
+
 def ersteinrichtung() -> None:
     """Legt beim allerersten Start einen Mandanten und ein globales Administratorkonto an."""
     db = SessionLocal()
@@ -91,6 +155,7 @@ def ersteinrichtung() -> None:
         mandant = Mandant(
             name=settings.start_mandant_name,
             kennzeichen=settings.start_mandant_kennzeichen.upper(),
+            nummer=naechste_nummer(db.scalars(select(Mandant.nummer))) or 1,
             art=MandantArt(settings.start_mandant_art)
             if settings.start_mandant_art in {a.value for a in MandantArt}
             else MandantArt.SONSTIGE,
